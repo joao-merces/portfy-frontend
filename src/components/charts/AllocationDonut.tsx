@@ -76,6 +76,11 @@ export function AllocationDonut({ groups }: { groups: AssetGroup[] }) {
     return result.items
   }, [groups, total, gap])
 
+  const legendSegments = useMemo(
+    () => [...segments].sort((a, b) => b.total - a.total),
+    [segments],
+  )
+
   useEffect(() => {
     if (!root.current || reduced || segments.length === 0) return
 
@@ -165,7 +170,7 @@ export function AllocationDonut({ groups }: { groups: AssetGroup[] }) {
       </div>
 
       <ul className="donut-legend">
-        {segments.map((segment) => (
+        {legendSegments.map((segment) => (
           <li key={segment.type}>
             <span className="donut-swatch" style={{ background: segment.color }} aria-hidden="true" />
             <span className="donut-label">{segment.label}</span>

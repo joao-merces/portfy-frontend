@@ -28,7 +28,6 @@ export function DataTransfer({ walletId, transactions, onImported, onError }: Da
   const [importAssetType, setImportAssetType] = useState('')
   const [emptyFile, setEmptyFile] = useState(false)
   const [truncated, setTruncated] = useState(false)
-  const [exportFormat, setExportFormat] = useState<ImportFormat>('csv')
   const [busy, setBusy] = useState(false)
 
   const validRows = useMemo(() => rows.filter((row) => row.valid), [rows])
@@ -124,23 +123,36 @@ export function DataTransfer({ walletId, transactions, onImported, onError }: Da
 
   return (
     <div className="transfer-grid">
-      <Panel title="Importar" note="CSV, XLSX ou XLS. A prévia aparece antes de registrar.">
-        <div className="transfer-help">
-          <p>
-            Colunas obrigatórias: <code>data</code>, <code>nome</code>, <code>quantidade</code>,{' '}
-            <code>valor</code>.
-          </p>
-          <p>
-            Opcionais: <code>tipo</code> (compra ou venda), <code>classe</code> e <code>moeda</code>.
-          </p>
-          <p>
-            Compra no exterior: use <code>classe=Stocks</code> com <code>valor</code> em dólar ou a
-            coluna <code>preco_dolar</code>.
-          </p>
-          <p>Arquivo sem <code>classe</code>: escolha uma classe para todas as linhas antes de importar.</p>
-        </div>
+      <Panel title="Importar" note="CSV, XLSX ou XLS. Confira cada linha antes de registrar.">
+        <dl className="transfer-schema">
+          <div className="transfer-schema-row">
+            <dt>Obrigatórias</dt>
+            <dd>
+              <code>data</code>
+              <code>nome</code>
+              <code>quantidade</code>
+              <code>valor</code>
+            </dd>
+          </div>
+          <div className="transfer-schema-row">
+            <dt>Opcionais</dt>
+            <dd>
+              <code>tipo</code>
+              <code>classe</code>
+              <code>moeda</code>
+            </dd>
+          </div>
+        </dl>
 
-        <div className="transfer-actions">
+        <details className="transfer-detail">
+          <summary>Ativos dos EUA</summary>
+          <p>
+            Use <code>classe=Stocks</code> com <code>valor</code> em dólar ou a coluna{' '}
+            <code>preco_dolar</code>.
+          </p>
+        </details>
+
+        <div className="transfer-intake">
           <label className="button button--primary transfer-file">
             <Icon name="transfer" />
             Escolher arquivo
@@ -152,33 +164,56 @@ export function DataTransfer({ walletId, transactions, onImported, onError }: Da
               onChange={(event) => void handleFile(event)}
             />
           </label>
-          <Button variant="quiet" data-field="template-csv" onClick={() => handleTemplate('csv')}>
-            Modelo CSV
-          </Button>
-          <Button variant="quiet" data-field="template-xlsx" onClick={() => handleTemplate('xlsx')}>
-            Modelo XLSX
-          </Button>
+          <div className="transfer-templates">
+            <span>Modelos:</span>
+            <Button
+              variant="quiet"
+              small
+              className="transfer-template"
+              data-field="template-csv"
+              onClick={() => handleTemplate('csv')}
+            >
+              Modelo CSV
+            </Button>
+            <Button
+              variant="quiet"
+              small
+              className="transfer-template"
+              data-field="template-xlsx"
+              onClick={() => handleTemplate('xlsx')}
+            >
+              Modelo XLSX
+            </Button>
+          </div>
         </div>
 
-        {fileName && <p className="transfer-file-name">{fileName}</p>}
-        {missingHeaders.length > 0 && (
-          <p className="notice" role="alert" data-field="import-missing">
-            Colunas faltando: {missingHeaders.join(', ')}.
-          </p>
-        )}
-        {emptyFile && <p className="notice" role="alert">Arquivo sem linhas.</p>}
-        {truncated && <p className="field-hint">Prévia limitada a 500 linhas.</p>}
-        {invalidCount > 0 && (
-          <p className="notice" role="alert">
-            {invalidCount} {invalidCount === 1 ? 'linha inválida' : 'linhas inválidas'} não serão
-            importadas.
-          </p>
+        {(fileName ||
+          missingHeaders.length > 0 ||
+          emptyFile ||
+          truncated ||
+          invalidCount > 0) && (
+          <div className="transfer-feedback">
+            {fileName && <p className="transfer-file-name">{fileName}</p>}
+            {missingHeaders.length > 0 && (
+              <p className="notice" role="alert" data-field="import-missing">
+                Colunas faltando: {missingHeaders.join(', ')}.
+              </p>
+            )}
+            {emptyFile && <p className="notice" role="alert">Arquivo sem linhas.</p>}
+            {truncated && <p className="field-hint">Prévia limitada a 500 linhas.</p>}
+            {invalidCount > 0 && (
+              <p className="notice" role="alert">
+                {invalidCount} {invalidCount === 1 ? 'linha inválida' : 'linhas inválidas'} não serão
+                importadas.
+              </p>
+            )}
+          </div>
         )}
 
         {assetTypeMissing && rows.length > 0 && (
           <div className="transfer-class-choice">
             <p className="field-hint" data-field="import-class-required">
-              Arquivo sem coluna classe. Escolha a classe aplicada a todas as linhas.
+              A planilha não tem a coluna classe. Escolha uma classe para todas as linhas.
             </p>
             <SelectField
               id="import-asset-type"
@@ -195,46 +230,52 @@ export function DataTransfer({ walletId, transactions, onImported, onError }: Da
         )}
 
         {rows.length > 0 && (
-          <div className="table-scroll transfer-preview" data-field="import-preview">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Linha</th>
-                  <th>Data</th>
-                  <th>Ativo</th>
-                  <th>Classe</th>
-                  <th className="cell-num">Qtd.</th>
-                  <th className="cell-num">Valor</th>
-                  <th>Situação</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.slice(0, 20).map((row) => (
-                  <tr key={row.line}>
-                    <td>{row.line}</td>
-                    <td>{row.date}</td>
-                    <td className="cell-name">{row.assetName}</td>
-                    <td>{assetTypeLabel(row.assetType)}</td>
-                    <td className="cell-num">{row.quantity === null ? '—' : formatQuantity(row.quantity)}</td>
-                    <td className="cell-num">
-                      {row.price === null
-                        ? '—'
-                        : row.currency === 'USD'
-                          ? formatUsdMoney(row.price)
-                          : formatMoney(row.price)}
-                    </td>
-                    <td>
-                      {row.valid ? (
-                        <span className="transfer-status transfer-status--ok">Pronto</span>
-                      ) : (
-                        <span className="transfer-status transfer-status--error">{row.errors.join(' ')}</span>
-                      )}
-                    </td>
+          <>
+            <p className="chart-caption">Prévia da importação</p>
+            <div className="table-scroll transfer-preview" data-field="import-preview">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Linha</th>
+                    <th>Data</th>
+                    <th>Ativo</th>
+                    <th>Classe</th>
+                    <th className="cell-num">Qtd.</th>
+                    <th className="cell-num">Valor</th>
+                    <th>Situação</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {rows.slice(0, 20).map((row) => (
+                    <tr key={row.line}>
+                      <td>{row.line}</td>
+                      <td>{row.date}</td>
+                      <td className="cell-name">{row.assetName}</td>
+                      <td>{assetTypeLabel(row.assetType)}</td>
+                      <td className="cell-num">{row.quantity === null ? '—' : formatQuantity(row.quantity)}</td>
+                      <td className="cell-num">
+                        {row.price === null
+                          ? '—'
+                          : row.currency === 'USD'
+                            ? formatUsdMoney(row.price)
+                            : formatMoney(row.price)}
+                      </td>
+                      <td>
+                        {row.valid ? (
+                          <span className="transfer-status transfer-status--ok">
+                            <Icon name="check" size={14} />
+                            Pronto
+                          </span>
+                        ) : (
+                          <span className="transfer-status transfer-status--error">{row.errors.join(' ')}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
 
         <div className="transfer-actions">
@@ -248,18 +289,7 @@ export function DataTransfer({ walletId, transactions, onImported, onError }: Da
         </div>
       </Panel>
 
-      <Panel title="Exportar" note="Movimentações da carteira selecionada. Mesmo formato das colunas de importação.">
-        <SelectField
-          id="export-format"
-          label="Formato"
-          value={exportFormat}
-          options={[
-            { value: 'csv', label: 'CSV' },
-            { value: 'xlsx', label: 'Excel (XLSX)' },
-          ]}
-          onChange={(value) => setExportFormat(value as ImportFormat)}
-        />
-
+      <Panel title="Exportar" note="As colunas seguem o modelo de importação.">
         <div className="transfer-actions">
           <Button
             variant="quiet"
@@ -275,13 +305,13 @@ export function DataTransfer({ walletId, transactions, onImported, onError }: Da
             disabled={exportRows.length === 0}
             onClick={() => handleExport('xlsx')}
           >
-            Baixar XLSX
+            Baixar Excel
           </Button>
         </div>
 
         <p className="chart-caption">Prévia da exportação</p>
         {exportRows.length === 0 ? (
-          <p className="loading">Sem movimentações nesta carteira.</p>
+          <p className="loading">Nenhuma movimentação para exportar nesta carteira.</p>
         ) : (
           <div className="table-scroll transfer-preview" data-field="export-preview">
             <table className="data-table">

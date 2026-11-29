@@ -49,7 +49,6 @@ export function Dashboard({ tab }: { tab: Tab }) {
   const [rates, setRates] = useState<ExchangeRates>({})
   const [quotes, setQuotes] = useState<Record<string, MarketQuote>>({})
   const [dividends, setDividends] = useState<MarketDividend[]>([])
-  const [marketUnavailable, setMarketUnavailable] = useState<string[]>([])
   const [spotRate, setSpotRate] = useState<number | undefined>(undefined)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [error, setError] = useState('')
@@ -170,7 +169,6 @@ export function Dashboard({ tab }: { tab: Tab }) {
         if (!active) return
         setQuotes({})
         setDividends([])
-        setMarketUnavailable([])
       })
       return () => {
         active = false
@@ -186,15 +184,11 @@ export function Dashboard({ tab }: { tab: Tab }) {
         if (!active) return
         setQuotes(quoteData.quotes)
         setDividends(dividendData.dividends)
-        setMarketUnavailable(
-          [...new Set([...quoteData.unavailable, ...dividendData.unavailable])].sort(),
-        )
       })
       .catch(() => {
         if (!active) return
         setQuotes({})
         setDividends([])
-        setMarketUnavailable(symbols)
       })
 
     return () => {
@@ -316,7 +310,6 @@ export function Dashboard({ tab }: { tab: Tab }) {
               transactions={transactions}
               rates={rates}
               spotRate={spotRate}
-              unavailable={marketUnavailable}
               now={now}
             />
           ) : tab === 'assets' ? (

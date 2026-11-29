@@ -32,7 +32,7 @@ export function ChartTooltip({
           )}
           <span className="chart-tooltip-label">{row.label}</span>
           <span
-            className={`chart-tooltip-value num${row.tone ? ` cell-${row.tone}` : ''}`}
+            className={`chart-tooltip-value num${row.tone ? ` cell-${row.tone === 'gain' ? 'buy' : 'sell'}` : ''}`}
           >
             {row.value}
           </span>

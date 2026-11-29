@@ -437,7 +437,7 @@
 }
 
 .chart-legend-swatch--market {
-  background: var(--chart-5);
+  background: var(--gain);
 }
 
 .chart-legend-swatch--gain {
@@ -470,7 +470,7 @@
 }
 
 .evolution-market-line {
-  stroke: var(--chart-5);
+  stroke: var(--gain);
 }
 
 .evolution-invested-dot,
@@ -483,7 +483,7 @@
 }
 
 .evolution-market-dot {
-  stroke: var(--chart-5);
+  stroke: var(--gain);
 }
 
 .chart-axis {
@@ -1448,21 +1448,98 @@
 .transfer-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-7);
+  gap: 0;
 }
 
-.transfer-help p {
-  margin: 0;
+.transfer-grid > .panel:first-child {
+  padding-right: var(--space-6);
+}
+
+.transfer-grid > .panel + .panel {
+  padding-left: var(--space-6);
+  border-left: var(--rule-width) solid var(--rule);
+}
+
+.transfer-schema {
+  margin-bottom: var(--space-3);
+}
+
+.transfer-schema-row {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: var(--rule-width) solid var(--rule);
+}
+
+.transfer-schema-row:first-child {
+  border-top: var(--rule-width) solid var(--ink);
+}
+
+.transfer-schema-row dt {
   color: var(--muted);
   font-size: var(--step--1);
 }
 
-.transfer-help p + p {
+.transfer-schema-row dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  font-size: var(--step--1);
+}
+
+.transfer-schema code,
+.transfer-detail code {
+  font-family: var(--serif);
+  font-style: italic;
+}
+
+.transfer-detail {
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.transfer-detail summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.transfer-detail p {
+  max-width: 52ch;
   margin-top: var(--space-2);
 }
 
-.transfer-help code {
+.transfer-intake {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+.transfer-templates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.transfer-template.button.button--quiet {
+  min-height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--ink);
+  font-size: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.transfer-template.button.button--quiet:hover {
+  color: var(--muted);
 }
 
 .transfer-actions {
@@ -1477,6 +1554,11 @@
   overflow: hidden;
 }
 
+.transfer-file:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
 .transfer-file input {
   position: absolute;
   inset: 0;
@@ -1484,8 +1566,15 @@
   cursor: pointer;
 }
 
+.transfer-feedback {
+  margin-top: var(--space-4);
+}
+
+.transfer-feedback > p + p {
+  margin-top: var(--space-2);
+}
+
 .transfer-file-name {
-  margin-top: var(--space-3);
   color: var(--muted);
   font-size: var(--step--1);
 }
@@ -1496,7 +1585,7 @@
 }
 
 .transfer-preview {
-  margin-top: var(--space-5);
+  margin-top: var(--space-3);
 }
 
 .transfer-preview td {
@@ -1581,6 +1670,15 @@
   .transfer-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-6);
+  }
+
+  .transfer-grid > .panel:first-child {
+    padding-right: 0;
+  }
+
+  .transfer-grid > .panel + .panel {
+    padding-left: 0;
+    border-left: 0;
   }
 
   .hero-copy {

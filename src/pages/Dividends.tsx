@@ -12,14 +12,12 @@ export function Dividends({
   transactions,
   rates,
   spotRate,
-  unavailable,
   now,
 }: {
   dividends: MarketDividend[]
   transactions: Transaction[]
   rates: ExchangeRates
   spotRate: number | undefined
-  unavailable: string[]
   now: Date
 }) {
   const [period, setPeriod] = useState<PeriodKey>('12m')
@@ -33,13 +31,6 @@ export function Dividends({
     () => dividendTotal(dividends, transactions, rates, spotRate, period, now),
     [dividends, transactions, rates, spotRate, period, now],
   )
-  const sources = [...new Set(dividends.map((item) => item.source))].filter(Boolean).sort()
-  const note = [
-    sources.length > 0 ? `Fontes: ${sources.join(', ')}.` : 'Aguardando dados de proventos.',
-    unavailable.length > 0 ? `Sem dados para ${unavailable.join(', ')}.` : '',
-  ]
-    .filter(Boolean)
-    .join(' ')
 
   return (
     <>
@@ -52,9 +43,7 @@ export function Dividends({
 
       <Panel
         title="Histórico de dividendos"
-        note="Série acumulada por mês. Brasil: Dados B3 e brapi. Estados Unidos: Alpha Vantage."
       >
-        {note && <p className="chart-caption">{note}</p>}
         <div className="chart-toolbar">
           <div className="segmented" role="group" aria-label="Período dos dividendos">
             {PERIOD_FILTERS.map((filter) => (
