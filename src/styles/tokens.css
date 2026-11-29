@@ -1,0 +1,57 @@
+:root {
+  color-scheme: light;
+
+  --paper: #f2f1eb;
+  --paper-raised: #faf9f5;
+  --ink: #1b2a32;
+  --muted: #68777c;
+  --rule: #d4d6d1;
+  --gain: #2f6b5a;
+  --loss: #a04538;
+  --chart-1: #2f6b5a;
+  --chart-2: #a04538;
+  --chart-3: #68777c;
+  --chart-4: #8b6f47;
+  --chart-5: #486b84;
+  --chart-6: #7a5670;
+
+  --serif: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --step--1: clamp(0.875rem, 0.84rem + 0.17vw, 0.95rem);
+  --step-0: clamp(1rem, 0.96rem + 0.2vw, 1.0625rem);
+  --step-1: clamp(1.2rem, 1.11rem + 0.45vw, 1.375rem);
+  --step-2: clamp(1.55rem, 1.31rem + 1.2vw, 2rem);
+  --step-3: clamp(2.1rem, 1.62rem + 2.4vw, 3.25rem);
+  --step-4: clamp(2.9rem, 1.7rem + 6vw, 5.5rem);
+
+  --leading: 1.5;
+  --measure: 62ch;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+  --rule-width: 1px;
+  --focus: var(--gain);
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+
+  --paper: #142027;
+  --paper-raised: #1b2a32;
+  --ink: #e8e9e2;
+  --muted: #94a2a6;
+  --rule: #2c3a40;
+  --gain: #62b49d;
+  --loss: #d98070;
+  --focus: #62b49d;
+  --chart-1: #62b49d;
+  --chart-2: #d98070;
+  --chart-3: #94a2a6;
+  --chart-4: #c2a272;
+  --chart-5: #7aa6c4;
+  --chart-6: #b18da8;
+}

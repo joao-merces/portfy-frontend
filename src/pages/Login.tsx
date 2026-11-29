@@ -1,0 +1,82 @@
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { ApiError, api, setToken } from '../lib/api'
+import { navigate } from '../lib/router'
+import { Button, Field, Logo } from '../components/ui'
+
+function errorMessage(error: unknown): string {
+  return error instanceof ApiError ? error.message : 'Não foi possível entrar. Tente novamente.'
+}
+
+export function Login() {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+
+    try {
+      const response = await api.login({ email, password })
+      setToken(response.token)
+      navigate('/dashboard')
+    } catch (cause) {
+      setError(errorMessage(cause))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="auth">
+      <div className="auth-box">
+        <Logo />
+        <div className="auth-head">
+          <h1 className="auth-title">Entrar na carteira</h1>
+          <p className="auth-text">Use o e-mail e a senha da sua conta Portfy.</p>
+        </div>
+
+        <form className="form" onSubmit={handleSubmit}>
+          <Field
+            id="login-email"
+            label="E-mail"
+            type="email"
+            value={email}
+            placeholder="voce@exemplo.com"
+            autoComplete="email"
+            required
+            onChange={setEmail}
+          />
+          <Field
+            id="login-password"
+            label="Senha"
+            type="password"
+            value={password}
+            autoComplete="current-password"
+            required
+            onChange={setPassword}
+          />
+          {error && (
+            <p className="notice" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="form-actions">
+            <Button type="submit" block disabled={busy}>
+              {busy ? 'Entrando…' : 'Entrar'}
+            </Button>
+          </div>
+        </form>
+
+        <p className="auth-alt">
+          Ainda não tem conta? <a href="#/register">Criar conta</a>
+        </p>
+        <a className="auth-back" href="#/">
+          Voltar ao início
+        </a>
+      </div>
+    </div>
+  )
+}

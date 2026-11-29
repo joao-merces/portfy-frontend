@@ -1,0 +1,172 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { MouseEvent } from 'react'
+import { animate, createScope, stagger } from 'animejs'
+import { ChartTooltip } from './ChartTooltip'
+import { formatCompactMoney, formatMoney, formatPercent } from '../../lib/format'
+import type { AssetGroup } from '../../lib/portfolio'
+
+const CENTER = 90
+const RADIUS = 68
+
+interface DonutSegment {
+  type: string
+  label: string
+  total: number
+  percent: number
+  color: string
+  start: number
+  end: number
+  path: string
+}
+
+function polar(angle: number): { x: number; y: number } {
+  const radians = ((angle - 90) * Math.PI) / 180
+  return {
+    x: CENTER + RADIUS * Math.cos(radians),
+    y: CENTER + RADIUS * Math.sin(radians),
+  }
+}
+
+function arcPath(start: number, end: number): string {
+  const from = polar(end)
+  const to = polar(start)
+  const large = end - start > 180 ? 1 : 0
+  return `M ${from.x.toFixed(2)} ${from.y.toFixed(2)} A ${RADIUS} ${RADIUS} 0 ${large} 0 ${to.x.toFixed(2)} ${to.y.toFixed(2)}`
+}
+
+export function AllocationDonut({ groups }: { groups: AssetGroup[] }) {
+  const root = useRef<HTMLDivElement>(null)
+  const scope = useRef<ReturnType<typeof createScope> | null>(null)
+  const [hovered, setHovered] = useState<DonutSegment | null>(null)
+  const [pointer, setPointer] = useState({ left: 50, top: 50 })
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  const total = groups.reduce((sum, group) => sum + group.total, 0)
+  const gap = groups.length > 1 ? 1.6 : 0
+
+  const segments = useMemo(() => {
+    const result = groups.reduce<{ cursor: number; items: DonutSegment[] }>(
+      (accumulator, group, index) => {
+        const percent = total > 0 ? (group.total / total) * 100 : 0
+        const sweep = percent * 3.6
+        const spacing = Math.min(gap, sweep * 0.3)
+        const start = accumulator.cursor + spacing / 2
+        const end = accumulator.cursor + sweep - spacing / 2
+
+        return {
+          cursor: accumulator.cursor + sweep,
+          items: [
+            ...accumulator.items,
+            {
+              type: group.type,
+              label: group.label,
+              total: group.total,
+              percent,
+              color: `var(--chart-${(index % 6) + 1})`,
+              start,
+              end,
+              path: end > start ? arcPath(start, end) : '',
+            },
+          ],
+        }
+      },
+      { cursor: 0, items: [] },
+    )
+
+    return result.items
+  }, [groups, total, gap])
+
+  useEffect(() => {
+    if (!root.current || reduced || segments.length === 0) return
+
+    const container = root.current
+    scope.current = createScope({ root }).add(() => {
+      animate(container.querySelectorAll('.donut-segment'), {
+        strokeDashoffset: [100, 0],
+        duration: 900,
+        delay: stagger(90),
+        ease: 'outQuart',
+      })
+    })
+
+    return () => {
+      scope.current?.revert()
+      scope.current = null
+    }
+  }, [segments, reduced])
+
+  const description = segments
+    .map((segment) => `${segment.label}: ${formatPercent(segment.percent)}`)
+    .join('. ')
+
+  function handleMove(event: MouseEvent<SVGSVGElement>) {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const x = ((event.clientX - rect.left) / rect.width) * 180 - CENTER
+    const y = ((event.clientY - rect.top) / rect.height) * 180 - CENTER
+    const raw = (Math.atan2(y, x) * 180) / Math.PI + 180
+    const angle = raw >= 360 ? raw - 360 : raw
+    setHovered(segments.find((segment) => angle >= segment.start && angle < segment.end) ?? null)
+    setPointer({
+      left: Math.min(88, Math.max(12, ((event.clientX - rect.left) / rect.width) * 100)),
+      top: Math.min(100, Math.max(35, ((event.clientY - rect.top) / rect.height) * 100)),
+    })
+  }
+
+  return (
+    <div className="donut" ref={root}>
+      <div className="chart-frame donut-frame">
+        <svg
+          className="donut-svg"
+          viewBox="0 0 180 180"
+          role="img"
+          aria-label={description}
+          onMouseMove={handleMove}
+          onMouseLeave={() => setHovered(null)}
+        >
+          <circle className="donut-track" cx={CENTER} cy={CENTER} r={RADIUS} />
+          {segments.map((segment) =>
+            segment.path ? (
+              <path
+                key={segment.type}
+                className="donut-segment"
+                d={segment.path}
+                pathLength={100}
+                stroke={segment.color}
+                strokeDasharray={100}
+                strokeDashoffset={reduced ? 0 : 100}
+              />
+            ) : null,
+          )}
+          <text className="donut-center-value num" x={CENTER} y="86" textAnchor="middle">
+            {formatCompactMoney(total)}
+          </text>
+          <text className="donut-center-label" x={CENTER} y="106" textAnchor="middle">
+            Total
+          </text>
+        </svg>
+        {hovered && (
+          <ChartTooltip
+            title={hovered.label}
+            left={pointer.left}
+            top={pointer.top}
+            rows={[
+              { label: 'Valor', value: formatMoney(hovered.total), color: hovered.color },
+              { label: 'Participação', value: formatPercent(hovered.percent) },
+            ]}
+            large
+          />
+        )}
+      </div>
+
+      <ul className="donut-legend">
+        {segments.map((segment) => (
+          <li key={segment.type}>
+            <span className="donut-swatch" style={{ background: segment.color }} aria-hidden="true" />
+            <span className="donut-label">{segment.label}</span>
+            <span className="donut-value num">{formatMoney(segment.total)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}

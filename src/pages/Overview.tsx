@@ -1,0 +1,168 @@
+import { useMemo, useState } from 'react'
+import { AllocationDonut } from '../components/charts/AllocationDonut'
+import { EvolutionBarChart } from '../components/charts/EvolutionBarChart'
+import { EvolutionChart } from '../components/charts/EvolutionChart'
+import { EmptyState, Icon, Panel, Stat } from '../components/ui'
+import { formatDate, formatMoney, formatSignedPercent } from '../lib/format'
+import { dividendTotal, marketEvolution, marketSummary } from '../lib/market'
+import {
+  PERIOD_FILTERS,
+  appliedEvolution,
+  filterTransactionsByPeriod,
+  groupPositions,
+  portfolioBalance,
+  totalApplied,
+} from '../lib/portfolio'
+import type { PeriodKey } from '../lib/portfolio'
+import type { ExchangeRates, MarketDividend, MarketQuote, Position, Transaction } from '../types'
+
+export function Overview({
+  positions,
+  transactions,
+  quotes,
+  spotRate,
+  dividends,
+  rates,
+  now,
+}: {
+  positions: Position[]
+  transactions: Transaction[]
+  quotes: Record<string, MarketQuote>
+  spotRate: number | undefined
+  dividends: MarketDividend[]
+  rates: ExchangeRates
+  now: Date
+}) {
+  const [period, setPeriod] = useState<PeriodKey>('all')
+  const [chartType, setChartType] = useState<'line' | 'bar'>('line')
+
+  const filtered = useMemo(() => filterTransactionsByPeriod(transactions, period), [transactions, period])
+  const applied = useMemo(() => totalApplied(filtered), [filtered])
+  const balance = useMemo(() => portfolioBalance(positions), [positions])
+  const points = useMemo(() => appliedEvolution(filtered), [filtered])
+  const marketPoints = useMemo(
+    () => marketEvolution(points, positions, transactions, quotes, spotRate),
+    [points, positions, transactions, quotes, spotRate],
+  )
+  const groups = useMemo(() => groupPositions(positions), [positions])
+  const summary = useMemo(
+    () => marketSummary(positions, quotes, spotRate),
+    [positions, quotes, spotRate],
+  )
+  const dividendValue = useMemo(
+    () => dividendTotal(dividends, transactions, rates, spotRate, '12m', now),
+    [dividends, transactions, rates, spotRate, now],
+  )
+  const purchases = filtered.filter((item) => item.transaction_type === 'BUY').length
+  const latest = [...filtered].sort(
+    (a, b) => new Date(b.transaction_date).getTime() - new Date(a.transaction_date).getTime(),
+  )[0]
+
+  return (
+    <>
+      <Panel>
+        <p className="metric-value num">{formatMoney(applied)}</p>
+        <p className="metric-caption">
+          Total aplicado em {purchases} {purchases === 1 ? 'compra' : 'compras'} no período selecionado
+        </p>
+      </Panel>
+
+      <div className="overview-grid">
+        <Panel
+          title="Evolução das aplicações"
+          note="Aplicações e valorização atual das posições."
+        >
+          <div className="chart-legend" aria-hidden="true">
+            <span>
+              <i className="chart-legend-swatch chart-legend-swatch--invested" />Aplicado
+            </span>
+            <span>
+              <i className="chart-legend-swatch chart-legend-swatch--market" />Valorização
+            </span>
+          </div>
+          <div className="chart-toolbar">
+            <div className="segmented" role="group" aria-label="Período das aplicações">
+              {PERIOD_FILTERS.map((filter) => (
+                <button
+                  key={filter.key}
+                  type="button"
+                  className="segment"
+                  data-active={period === filter.key || undefined}
+                  aria-pressed={period === filter.key}
+                  onClick={() => setPeriod(filter.key)}
+                >
+                  {filter.label}
+                </button>
+              ))}
+            </div>
+            <div className="segmented" role="group" aria-label="Formato do gráfico">
+              <button
+                type="button"
+                className="segment"
+                data-active={chartType === 'line' || undefined}
+                aria-pressed={chartType === 'line'}
+                onClick={() => setChartType('line')}
+              >
+                <Icon name="line" />
+                Linha
+              </button>
+              <button
+                type="button"
+                className="segment"
+                data-active={chartType === 'bar' || undefined}
+                aria-pressed={chartType === 'bar'}
+                onClick={() => setChartType('bar')}
+              >
+                <Icon name="bar" />
+                Barras
+              </button>
+            </div>
+          </div>
+
+          {marketPoints.length > 0 ? (
+            chartType === 'line' ? (
+              <EvolutionChart points={marketPoints} />
+            ) : (
+              <EvolutionBarChart points={marketPoints} />
+            )
+          ) : (
+            <EmptyState
+              title="Ainda não há aplicações neste período"
+              text="Registre uma compra ou escolha um período mais amplo."
+            />
+          )}
+        </Panel>
+
+        <Panel title="Distribuição">
+          {groups.length > 0 ? (
+            <AllocationDonut groups={groups} />
+          ) : (
+            <EmptyState
+              title="Nenhuma posição aberta"
+              text="As posições aparecem aqui depois da primeira compra."
+            />
+          )}
+        </Panel>
+      </div>
+
+      <dl className="stats stats--market">
+        <Stat term="Saldo em carteira">{formatMoney(balance)}</Stat>
+        <Stat term="Posições abertas">{positions.length}</Stat>
+        <Stat term="Última movimentação">
+          {latest ? formatDate(latest.transaction_date) : 'Nenhuma no período'}
+        </Stat>
+        <Stat term="Valorização">
+          {summary.priced > 0 ? (
+            <span className={summary.gain >= 0 ? 'cell-buy' : 'cell-sell'}>
+              {formatMoney(summary.gain)}{' '}
+              <small className="stat-detail num">{formatSignedPercent(summary.percent)}</small>
+            </span>
+          ) : (
+            'Cotação pendente'
+          )}
+        </Stat>
+        <Stat term="Dividendos (12m)">{formatMoney(dividendValue)}</Stat>
+      </dl>
+    </>
+  )
+}

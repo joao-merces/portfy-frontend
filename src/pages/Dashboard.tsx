@@ -1,0 +1,349 @@
+import { useEffect, useMemo, useState } from 'react'
+import { TransactionPopover } from '../components/TransactionPopover'
+import { WalletOnboarding } from '../components/WalletOnboarding'
+import { WalletPicker } from '../components/WalletPicker'
+import { AppRail } from '../components/AppRail'
+import { EmptyState, Toast, useToast } from '../components/ui'
+import { ApiError, api, clearToken, usdBrlRate } from '../lib/api'
+import { marketSymbolForAsset } from '../lib/assetCatalog'
+import { describeError } from '../lib/errors'
+import { revealFieldError } from '../lib/motion'
+import { ratesReadyFor, toBrlPositions, toBrlTransactions } from '../lib/portfolio'
+import { navigate } from '../lib/router'
+import type { Tab } from '../lib/router'
+import type { ExchangeRates, MarketDividend, MarketQuote, Position, Transaction, Wallet } from '../types'
+import { Assets } from './Assets'
+import { DataTransfer } from './DataTransfer'
+import { Dividends } from './Dividends'
+import { Movements } from './Movements'
+import { Overview } from './Overview'
+
+const PAGE_COPY: Record<Tab, { title: string; subtitle: string }> = {
+  overview: {
+    title: 'Visão geral',
+    subtitle: 'Aplicações, saldo e distribuição da carteira selecionada.',
+  },
+  dividends: {
+    title: 'Dividendos',
+    subtitle: 'Proventos pagos pelos ativos da carteira selecionada.',
+  },
+  assets: {
+    title: 'Ativos',
+    subtitle: 'Posições abertas separadas por classe de ativo.',
+  },
+  movements: {
+    title: 'Movimentações',
+    subtitle: 'Compras e vendas registradas, da mais recente para a mais antiga.',
+  },
+  transfer: {
+    title: 'Importar e exportar',
+    subtitle: 'Importe movimentações com prévia ou exporte a carteira selecionada.',
+  },
+}
+
+export function Dashboard({ tab }: { tab: Tab }) {
+  const [wallets, setWallets] = useState<Wallet[]>([])
+  const [walletId, setWalletId] = useState('')
+  const [positions, setPositions] = useState<Position[]>([])
+  const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [rates, setRates] = useState<ExchangeRates>({})
+  const [quotes, setQuotes] = useState<Record<string, MarketQuote>>({})
+  const [dividends, setDividends] = useState<MarketDividend[]>([])
+  const [marketUnavailable, setMarketUnavailable] = useState<string[]>([])
+  const [spotRate, setSpotRate] = useState<number | undefined>(undefined)
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
+  const now = useMemo(() => new Date(), [])
+  const todayKey = now.toISOString().slice(0, 10)
+  const { toast, showToast, dismissToast } = useToast()
+
+  useEffect(() => {
+    let active = true
+    const controller = new AbortController()
+
+    api
+      .listWallets(controller.signal)
+      .then((nextWallets) => {
+        const nextWalletId = walletId || nextWallets[0]?.id || ''
+        return Promise.all([
+          api.listPositions(nextWalletId || undefined, controller.signal),
+          api.listTransactions(nextWalletId || undefined, controller.signal),
+        ]).then(([nextPositions, nextTransactions]) => ({
+          nextWallets,
+          nextWalletId,
+          nextPositions,
+          nextTransactions,
+        }))
+      })
+      .then(({ nextWallets, nextWalletId, nextPositions, nextTransactions }) => {
+        if (!active) return
+        setError('')
+        setWallets(nextWallets)
+        setWalletId(nextWalletId)
+        setPositions(nextPositions)
+        setTransactions(nextTransactions)
+        setStatus('ready')
+      })
+      .catch((cause: unknown) => {
+        if (!active) return
+        if (cause instanceof ApiError && cause.status === 401) {
+          clearToken()
+          navigate('/login')
+          return
+        }
+        setError(cause instanceof ApiError ? cause.message : 'Não foi possível carregar a carteira.')
+        setStatus('error')
+      })
+
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [walletId, reloadKey])
+
+  useEffect(() => {
+    let active = true
+    const controller = new AbortController()
+    const dates = [...new Set(transactions.map((item) => item.transaction_date.slice(0, 10)))]
+
+    if (dates.length > 0) {
+      Promise.all(
+        dates.map(async (date) => {
+          try {
+            const rate = await usdBrlRate(date, controller.signal)
+            return [date, rate] as const
+          } catch {
+            return null
+          }
+        }),
+      ).then((entries) => {
+        if (!active) return
+        const loaded = Object.fromEntries(
+          entries.filter((entry): entry is readonly [string, number] => entry !== null),
+        )
+        if (Object.keys(loaded).length > 0) {
+          setRates((current) => ({ ...current, ...loaded }))
+        }
+      })
+    }
+
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [transactions])
+
+  useEffect(() => {
+    let active = true
+    const controller = new AbortController()
+
+    usdBrlRate(todayKey, controller.signal)
+      .then((rate) => {
+        if (active) setSpotRate(rate)
+      })
+      .catch(() => undefined)
+
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [todayKey])
+
+  useEffect(() => {
+    let active = true
+    const controller = new AbortController()
+    const symbols = [
+      ...new Set(
+        positions
+          .filter((position) => position.quantity > 0)
+          .map((position) => marketSymbolForAsset(position.asset_name)),
+      ),
+    ]
+    const startDate = transactions.reduce(
+      (earliest, item) => (item.transaction_date.slice(0, 10) < earliest ? item.transaction_date.slice(0, 10) : earliest),
+      todayKey,
+    )
+
+    if (symbols.length === 0) {
+      Promise.resolve().then(() => {
+        if (!active) return
+        setQuotes({})
+        setDividends([])
+        setMarketUnavailable([])
+      })
+      return () => {
+        active = false
+        controller.abort()
+      }
+    }
+
+    Promise.all([
+      api.listMarketQuotes(symbols, controller.signal),
+      api.listMarketDividends(symbols, startDate, todayKey, controller.signal),
+    ])
+      .then(([quoteData, dividendData]) => {
+        if (!active) return
+        setQuotes(quoteData.quotes)
+        setDividends(dividendData.dividends)
+        setMarketUnavailable(
+          [...new Set([...quoteData.unavailable, ...dividendData.unavailable])].sort(),
+        )
+      })
+      .catch(() => {
+        if (!active) return
+        setQuotes({})
+        setDividends([])
+        setMarketUnavailable(symbols)
+      })
+
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [positions, transactions, todayKey])
+
+  const brlTransactions = useMemo(
+    () => toBrlTransactions(transactions, rates),
+    [transactions, rates],
+  )
+  const brlPositions = useMemo(
+    () => toBrlPositions(positions, transactions, rates),
+    [positions, transactions, rates],
+  )
+  const readyForRates = useMemo(() => ratesReadyFor(transactions, rates), [transactions, rates])
+
+  function handleSelectWallet(id: string) {
+    setWalletId(id)
+    setStatus('loading')
+    setError('')
+  }
+
+  function reportError(cause: unknown) {
+    const detail = describeError(cause)
+
+    if (detail.status === 401) {
+      clearToken()
+      navigate('/login')
+      return
+    }
+
+    showToast(detail.message, 'error')
+
+    if (detail.field) {
+      revealFieldError(detail.field)
+    }
+  }
+
+  function handleWalletCreated(wallet: Wallet) {
+    setWallets((current) =>
+      [...current.filter((item) => item.id !== wallet.id), wallet].sort((a, b) =>
+        a.name.localeCompare(b.name, 'pt-BR'),
+      ),
+    )
+    setWalletId(wallet.id)
+    setStatus('loading')
+    setError('')
+    setReloadKey((value) => value + 1)
+    showToast('Carteira criada.', 'success')
+  }
+
+  function handleTransactionCreated() {
+    setStatus('loading')
+    setError('')
+    setReloadKey((value) => value + 1)
+    showToast('Movimentação registrada.', 'success')
+  }
+
+  function handleTransactionsImported() {
+    setStatus('loading')
+    setError('')
+    setReloadKey((value) => value + 1)
+    showToast('Movimentações importadas.', 'success')
+  }
+
+  const copy = PAGE_COPY[tab]
+
+  return (
+    <div className="app-shell">
+      <AppRail active={tab} />
+
+      <main className={tab === 'overview' ? 'content content--overview' : 'content'}>
+        <div className="page-head">
+          <div>
+            <h1 className="page-title">{copy.title}</h1>
+            <p className="page-sub">{copy.subtitle}</p>
+          </div>
+          <div className="page-actions">
+            <WalletPicker
+              wallets={wallets}
+              selectedId={walletId}
+              onSelect={handleSelectWallet}
+              onCreated={handleWalletCreated}
+              onError={reportError}
+            />
+            <TransactionPopover
+              walletId={walletId}
+              positions={positions}
+              onCreated={handleTransactionCreated}
+              onError={reportError}
+            />
+          </div>
+        </div>
+
+        {status === 'loading' && <p className="loading">Carregando carteira…</p>}
+        {status === 'error' && (
+          <EmptyState title="Não foi possível carregar a carteira" text={error} />
+        )}
+        {status === 'ready' && wallets.length > 0 &&
+          (tab === 'overview' ? (
+            readyForRates ? (
+              <Overview
+                positions={brlPositions}
+                transactions={brlTransactions}
+                quotes={quotes}
+                spotRate={spotRate}
+                dividends={dividends}
+                rates={rates}
+                now={now}
+              />
+            ) : (
+              <p className="loading">Carregando cotações…</p>
+            )
+          ) : tab === 'dividends' ? (
+            <Dividends
+              dividends={dividends}
+              transactions={transactions}
+              rates={rates}
+              spotRate={spotRate}
+              unavailable={marketUnavailable}
+              now={now}
+            />
+          ) : tab === 'assets' ? (
+            <Assets
+              positions={positions}
+              transactions={transactions}
+              rates={rates}
+              quotes={quotes}
+              spotRate={spotRate}
+            />
+          ) : tab === 'movements' ? (
+            <Movements transactions={transactions} rates={rates} />
+          ) : (
+            <DataTransfer
+              walletId={walletId}
+              transactions={transactions}
+              onImported={handleTransactionsImported}
+              onError={reportError}
+            />
+          ))}
+      </main>
+
+      {status === 'ready' && wallets.length === 0 && (
+        <WalletOnboarding onCreated={handleWalletCreated} onError={reportError} />
+      )}
+
+      <Toast toast={toast} onDismiss={dismissToast} />
+    </div>
+  )
+}
