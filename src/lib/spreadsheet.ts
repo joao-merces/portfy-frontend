@@ -37,6 +37,49 @@ export interface ExportRow {
   classe: string
 }
 
+export interface ExportFilters {
+  assetType: string
+  dateFrom: string
+  dateTo: string
+  name: string
+  transactionType: 'ALL' | 'BUY' | 'SELL'
+  currency: 'ALL' | 'BRL' | 'USD'
+}
+
+export const EMPTY_EXPORT_FILTERS: ExportFilters = {
+  assetType: '',
+  dateFrom: '',
+  dateTo: '',
+  name: '',
+  transactionType: 'ALL',
+  currency: 'ALL',
+}
+
+function foldText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('pt-BR')
+}
+
+export function filterExportRows(rows: ExportRow[], filters: ExportFilters): ExportRow[] {
+  const name = foldText(filters.name.trim())
+  const assetType = filters.assetType
+    ? ASSET_TYPE_LABELS[filters.assetType] ?? filters.assetType
+    : ''
+
+  return rows.filter((row) => {
+    if (filters.dateFrom && row.data < filters.dateFrom) return false
+    if (filters.dateTo && row.data > filters.dateTo) return false
+    if (assetType && row.classe !== assetType) return false
+    if (name && !foldText(row.nome).includes(name)) return false
+    if (filters.currency !== 'ALL' && row.moeda !== filters.currency) return false
+    if (filters.transactionType === 'BUY' && row.tipo !== 'compra') return false
+    if (filters.transactionType === 'SELL' && row.tipo !== 'venda') return false
+    return true
+  })
+}
+
 const MAX_IMPORT_ROWS = 500
 
 const HEADER_ALIASES = {

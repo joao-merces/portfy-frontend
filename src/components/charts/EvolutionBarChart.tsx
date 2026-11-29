@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { animate, createScope, stagger } from 'animejs'
 import { ChartTooltip } from './ChartTooltip'
-import { formatCompactMoney, formatDate, formatMoney } from '../../lib/format'
+import { ChartGridLines, ChartYAxis } from './ChartAxes'
+import { EvolutionTimes } from './EvolutionTimes'
+import { niceScale } from './chartScale'
+import { formatDate, formatMoney } from '../../lib/format'
 import type { MarketEvolutionPoint } from '../../lib/market'
 
 const WIDTH = 1000
 const HEIGHT = 300
-const TOP = 26
-const BOTTOM = 258
+const TOP = 14
+const BOTTOM = 286
 
 export function EvolutionBarChart({ points }: { points: MarketEvolutionPoint[] }) {
   const root = useRef<HTMLDivElement>(null)
@@ -21,7 +24,9 @@ export function EvolutionBarChart({ points }: { points: MarketEvolutionPoint[] }
   )
   const slot = WIDTH / Math.max(points.length, 1)
   const barWidth = Math.min(slot * 0.62, 56)
-  const yFor = (value: number): number => BOTTOM - (value / maxValue) * (BOTTOM - TOP)
+  const scale = niceScale(maxValue)
+  const yFor = (value: number): number => BOTTOM - (value / scale.max) * (BOTTOM - TOP)
+  const xPercentFor = (index: number): number => ((slot * index + slot / 2) / WIDTH) * 100
 
   const first = points[0]
   const last = points[points.length - 1]
@@ -65,12 +70,11 @@ export function EvolutionBarChart({ points }: { points: MarketEvolutionPoint[] }
 
   return (
     <>
-      <div className="chart-frame" ref={root}>
-        <span className="chart-axis chart-axis--top num">{formatCompactMoney(maxValue)}</span>
+      <div className="chart-frame chart-frame--evolution" ref={root}>
+        <ChartYAxis ticks={scale.ticks} yFor={yFor} height={HEIGHT} />
+        <div className="chart-plot">
         <svg className="chart-svg" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={description}>
-          <line className="chart-grid-line" x1="0" y1={TOP} x2={WIDTH} y2={TOP} />
-          <line className="chart-grid-line" x1="0" y1={(TOP + BOTTOM) / 2} x2={WIDTH} y2={(TOP + BOTTOM) / 2} />
-          <line className="chart-grid-line" x1="0" y1={BOTTOM} x2={WIDTH} y2={BOTTOM} />
+          <ChartGridLines ticks={scale.ticks} yFor={yFor} width={WIDTH} />
           {points.map((point, index) => {
             const investedTop = yFor(point.invested)
             const investedHeight = Math.max(BOTTOM - investedTop, 2)
@@ -117,7 +121,6 @@ export function EvolutionBarChart({ points }: { points: MarketEvolutionPoint[] }
             />
           ))}
         </svg>
-        <span className="chart-axis chart-axis--bottom num">{formatCompactMoney(0)}</span>
         {active && (
           <ChartTooltip
             title={formatDate(active.date)}
@@ -136,10 +139,8 @@ export function EvolutionBarChart({ points }: { points: MarketEvolutionPoint[] }
             large
           />
         )}
-      </div>
-      <div className="chart-times">
-        <span>{formatDate(first.date)}</span>
-        <span>{formatDate(last.date)}</span>
+        </div>
+        <EvolutionTimes points={points} xPercentFor={xPercentFor} />
       </div>
     </>
   )

@@ -309,7 +309,15 @@ export function Dashboard({ tab }: { tab: Tab }) {
     <div className="app-shell">
       <AppRail active={tab} />
 
-      <main className={tab === 'overview' ? 'content content--overview' : 'content'}>
+      <main
+        className={
+          tab === 'overview'
+            ? 'content content--overview'
+            : tab === 'transfer'
+              ? 'content content--transfer'
+              : 'content'
+        }
+      >
         <div className="page-head">
           <div>
             <h1 className="page-title">{copy.title}</h1>

@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
+import { AllocationDonut } from '../components/charts/AllocationDonut'
 import { DividendsChart } from '../components/charts/DividendsChart'
 import { EmptyState, Icon, Panel } from '../components/ui'
-import { formatMoney } from '../lib/format'
-import { dividendPoints, dividendTotal } from '../lib/market'
+import { formatMoney, formatMonthYear } from '../lib/format'
+import { dividendBreakdown } from '../lib/market'
 import { PERIOD_FILTERS } from '../lib/portfolio'
 import type { PeriodKey } from '../lib/portfolio'
 import type { ExchangeRates, MarketDividend, Transaction } from '../types'
@@ -23,14 +24,11 @@ export function Dividends({
   const [period, setPeriod] = useState<PeriodKey>('12m')
   const [chartType, setChartType] = useState<'line' | 'bar'>('bar')
 
-  const points = useMemo(
-    () => dividendPoints(dividends, transactions, rates, spotRate, period, now),
+  const breakdown = useMemo(
+    () => dividendBreakdown(dividends, transactions, rates, spotRate, period, now),
     [dividends, transactions, rates, spotRate, period, now],
   )
-  const total = useMemo(
-    () => dividendTotal(dividends, transactions, rates, spotRate, period, now),
-    [dividends, transactions, rates, spotRate, period, now],
-  )
+  const { points, monthlyPoints, groups, total } = breakdown
 
   return (
     <>
@@ -41,9 +39,7 @@ export function Dividends({
         </p>
       </Panel>
 
-      <Panel
-        title="Histórico de dividendos"
-      >
+      <Panel title="Dividendos acumulados">
         <div className="chart-toolbar">
           <div className="segmented" role="group" aria-label="Período dos dividendos">
             {PERIOD_FILTERS.map((filter) => (
@@ -100,6 +96,40 @@ export function Dividends({
           />
         )}
       </Panel>
+
+      <div className="dividends-grid">
+        <Panel title="Dividendos por mês" note="Valores recebidos em cada mês do período selecionado.">
+          {monthlyPoints.length > 0 ? (
+            <div data-field="dividend-monthly-chart">
+              <DividendsChart
+                points={monthlyPoints}
+                type="bar"
+                labelFormatter={formatMonthYear}
+                summaryLabel="Último mês"
+                valueLabel="Dividendos no mês"
+              />
+            </div>
+          ) : (
+            <EmptyState
+              title="Sem dividendos neste período"
+              text="Escolha um período mais amplo para ver os proventos por mês."
+            />
+          )}
+        </Panel>
+
+        <Panel title="Distribuição por classe" note="Participação de cada classe nos dividendos do período.">
+          {groups.length > 0 ? (
+            <div data-field="dividend-distribution-chart">
+              <AllocationDonut groups={groups} valueLabel="Recebido" />
+            </div>
+          ) : (
+            <EmptyState
+              title="Sem dividendos neste período"
+              text="Escolha um período mais amplo para ver a distribuição por classe."
+            />
+          )}
+        </Panel>
+      </div>
     </>
   )
 }

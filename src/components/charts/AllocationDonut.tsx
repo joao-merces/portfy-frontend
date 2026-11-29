@@ -3,7 +3,12 @@ import type { MouseEvent } from 'react'
 import { animate, createScope, stagger } from 'animejs'
 import { ChartTooltip } from './ChartTooltip'
 import { formatCompactMoney, formatMoney, formatPercent } from '../../lib/format'
-import type { AssetGroup } from '../../lib/portfolio'
+
+export interface DonutGroup {
+  type: string
+  label: string
+  total: number
+}
 
 const CENTER = 90
 const RADIUS = 68
@@ -38,7 +43,13 @@ function arcPath(start: number, end: number): string {
   return `M ${from.x.toFixed(2)} ${from.y.toFixed(2)} A ${RADIUS} ${RADIUS} 0 ${large} 0 ${to.x.toFixed(2)} ${to.y.toFixed(2)}`
 }
 
-export function AllocationDonut({ groups }: { groups: AssetGroup[] }) {
+export function AllocationDonut({
+  groups,
+  valueLabel = 'Aplicado',
+}: {
+  groups: DonutGroup[]
+  valueLabel?: string
+}) {
   const root = useRef<HTMLDivElement>(null)
   const scope = useRef<ReturnType<typeof createScope> | null>(null)
   const [hovered, setHovered] = useState<DonutSegment | null>(null)
@@ -165,7 +176,7 @@ export function AllocationDonut({ groups }: { groups: AssetGroup[] }) {
             left={pointer.left}
             top={pointer.top}
             rows={[
-              { label: 'Aplicado', value: formatMoney(hovered.total), color: hovered.color },
+              { label: valueLabel, value: formatMoney(hovered.total), color: hovered.color },
               {
                 label: 'Participação',
                 value: `${shareFormatter.format(hovered.percent)}%`,

@@ -34,12 +34,30 @@ const monthFormatter = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo',
 })
 
+const monthYearFormatter = new Intl.DateTimeFormat('pt-BR', {
+  month: 'short',
+  year: '2-digit',
+  timeZone: 'America/Sao_Paulo',
+})
+
 export function formatMoney(value: number): string {
   return moneyFormatter.format(value)
 }
 
 export function formatUsdMoney(value: number): string {
   return usdMoneyFormatter.format(value)
+}
+
+const axisMoneyFormatter = new Intl.NumberFormat('pt-BR', {
+  style: 'currency',
+  currency: 'BRL',
+  notation: 'compact',
+  maximumFractionDigits: 2,
+})
+
+/** Valores do eixo Y: compacto, mas sem arredondar ticks como 1,25 mil. */
+export function formatAxisMoney(value: number): string {
+  return axisMoneyFormatter.format(value)
 }
 
 export function formatCompactMoney(value: number): string {
@@ -72,6 +90,13 @@ export function formatDate(value: string | Date): string {
 export function formatMonth(value: string | Date): string {
   const label = monthFormatter.format(new Date(value))
   return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
+export function formatMonthYear(value: string | Date): string {
+  const parts = monthYearFormatter.formatToParts(new Date(value))
+  const month = parts.find((part) => part.type === 'month')?.value.replace('.', '') ?? ''
+  const year = parts.find((part) => part.type === 'year')?.value ?? ''
+  return `${month}/${year}`
 }
 
 export function formatPercent(value: number): string {

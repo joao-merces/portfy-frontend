@@ -18,6 +18,18 @@ export const PERIOD_FILTERS: readonly { key: PeriodKey; label: string }[] = [
   { key: 'all', label: 'Tudo' },
 ]
 
+export type EvolutionPeriodKey = '3m' | '12m' | '5y' | 'all'
+
+export const EVOLUTION_PERIOD_FILTERS: readonly {
+  key: EvolutionPeriodKey
+  label: string
+}[] = [
+  { key: '3m', label: '3 meses' },
+  { key: '12m', label: '1 ano' },
+  { key: '5y', label: '5 anos' },
+  { key: 'all', label: 'Tudo' },
+]
+
 export interface EvolutionPoint {
   date: Date
   value: number
@@ -132,24 +144,19 @@ export function toBrlPositions(
   })
 }
 
-export function filterTransactionsByPeriod(
+export function filterTransactionsByEvolutionPeriod(
   transactions: Transaction[],
-  period: PeriodKey,
+  period: EvolutionPeriodKey,
   now: Date = new Date(),
 ): Transaction[] {
   if (period === 'all') {
     return transactions
   }
 
+  const months = period === '3m' ? 3 : period === '12m' ? 12 : 60
   const start = new Date(now)
   start.setHours(0, 0, 0, 0)
-
-  if (period === '12m') {
-    start.setMonth(start.getMonth() - 12)
-  } else {
-    const days = period === '7d' ? 7 : period === '30d' ? 30 : 90
-    start.setDate(start.getDate() - days)
-  }
+  start.setMonth(start.getMonth() - months)
 
   const threshold = start.getTime()
   return transactions.filter((item) => new Date(item.transaction_date).getTime() >= threshold)
@@ -162,17 +169,25 @@ export function appliedEvolution(transactions: Transaction[]): EvolutionPoint[] 
     return []
   }
 
-  let running = 0
-  const points: EvolutionPoint[] = [
-    { date: new Date(purchases[0].transaction_date), value: 0 },
-  ]
+  const byMonth = new Map<string, { date: Date; total: number }>()
 
   for (const purchase of purchases) {
-    running += purchase.quantity * purchase.price
-    points.push({ date: new Date(purchase.transaction_date), value: running })
+    const date = new Date(purchase.transaction_date)
+    const key = monthKeyFormatter.format(date)
+    const entry = byMonth.get(key) ?? { date, total: 0 }
+    entry.total += purchase.quantity * purchase.price
+    if (date.getTime() > entry.date.getTime()) entry.date = date
+    byMonth.set(key, entry)
   }
 
-  return points
+  let running = 0
+  // A chave pt-BR é "MM/AAAA" e não ordena cronologicamente; ordena pela data.
+  return [...byMonth.values()]
+    .sort((a, b) => a.date.getTime() - b.date.getTime())
+    .map((entry) => {
+      running += entry.total
+      return { date: entry.date, value: running }
+    })
 }
 
 export function groupPositions(positions: Position[]): AssetGroup[] {

@@ -1,20 +1,30 @@
 import { useEffect, useRef, useState } from 'react'
 import { animate, createScope, svg, stagger } from 'animejs'
 import { ChartTooltip } from './ChartTooltip'
-import { formatCompactMoney, formatDate, formatMoney } from '../../lib/format'
+import { ChartGridLines, ChartYAxis } from './ChartAxes'
+import { EvolutionTimes } from './EvolutionTimes'
+import { niceScale } from './chartScale'
+import { hitAreas } from './hitAreas'
+import { formatDate, formatMoney } from '../../lib/format'
 import type { EvolutionPoint } from '../../lib/portfolio'
 
 const WIDTH = 1000
 const HEIGHT = 300
-const TOP = 26
-const BOTTOM = 258
+const TOP = 14
+const BOTTOM = 286
 
 export function DividendsChart({
   points,
   type,
+  labelFormatter = formatDate,
+  summaryLabel = 'Total',
+  valueLabel = 'Dividendos acumulados',
 }: {
   points: EvolutionPoint[]
   type: 'line' | 'bar'
+  labelFormatter?: (value: Date) => string
+  summaryLabel?: string
+  valueLabel?: string
 }) {
   const root = useRef<HTMLDivElement>(null)
   const scope = useRef<ReturnType<typeof createScope> | null>(null)
@@ -35,7 +45,18 @@ export function DividendsChart({
     return ((point.date.getTime() - minTime) / (maxTime - minTime)) * WIDTH
   }
 
-  const yFor = (value: number): number => BOTTOM - (value / maxValue) * (BOTTOM - TOP)
+  // Barras ficam no centro de cada faixa; a linha segue a escala de tempo.
+  const pointX = (index: number, point: EvolutionPoint): number =>
+    type === 'bar' ? slot * index + slot / 2 : xFor(index, point)
+  const xPercentFor = (index: number, point: EvolutionPoint): number =>
+    (pointX(index, point) / WIDTH) * 100
+  const hits =
+    type === 'bar'
+      ? points.map((_, index) => ({ x: slot * index, width: slot }))
+      : hitAreas(points.map((point, index) => xFor(index, point)), WIDTH)
+
+  const scale = niceScale(maxValue)
+  const yFor = (value: number): number => BOTTOM - (value / scale.max) * (BOTTOM - TOP)
   const line = points
     .map((point, index) => `${index === 0 ? 'M' : 'L'}${xFor(index, point).toFixed(1)} ${yFor(point.value).toFixed(1)}`)
     .join(' ')
@@ -44,11 +65,11 @@ export function DividendsChart({
   const last = points[points.length - 1]
   const description =
     points.length > 0
-      ? `Dividendos de ${formatDate(first.date)} a ${formatDate(last.date)}. Total ${formatMoney(last.value)}.`
+      ? `Dividendos de ${labelFormatter(first.date)} a ${labelFormatter(last.date)}. ${summaryLabel} ${formatMoney(last.value)}.`
       : 'Sem dividendos registrados.'
 
   const active = hovered === null ? null : points[hovered]
-  const activeX = hovered === null || !active ? 0 : xFor(hovered, active)
+  const activeX = hovered === null || !active ? 0 : pointX(hovered, active)
   const tooltipLeft = active ? Math.min(88, Math.max(12, (activeX / WIDTH) * 100)) : 0
   const tooltipTop = active ? Math.max(8, (yFor(active.value) / HEIGHT) * 100) : 0
 
@@ -92,12 +113,11 @@ export function DividendsChart({
 
   return (
     <>
-      <div className="chart-frame" ref={root}>
-        <span className="chart-axis chart-axis--top num">{formatCompactMoney(maxValue)}</span>
+      <div className="chart-frame chart-frame--evolution" ref={root}>
+        <ChartYAxis ticks={scale.ticks} yFor={yFor} height={HEIGHT} />
+        <div className="chart-plot">
         <svg className="chart-svg" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={description}>
-          <line className="chart-grid-line" x1="0" y1={TOP} x2={WIDTH} y2={TOP} />
-          <line className="chart-grid-line" x1="0" y1={(TOP + BOTTOM) / 2} x2={WIDTH} y2={(TOP + BOTTOM) / 2} />
-          <line className="chart-grid-line" x1="0" y1={BOTTOM} x2={WIDTH} y2={BOTTOM} />
+          <ChartGridLines ticks={scale.ticks} yFor={yFor} width={WIDTH} />
           {type === 'bar'
             ? points.map((point, index) => {
                 const top = yFor(point.value)
@@ -137,34 +157,31 @@ export function DividendsChart({
               className="chart-hit"
               data-field="dividend-hit"
               key={`hit-${point.date.getTime()}-${index}`}
-              x={slot * index}
+              x={hits[index].x}
               y={TOP}
-              width={slot}
+              width={hits[index].width}
               height={BOTTOM - TOP}
               onMouseEnter={() => setHovered(index)}
               onMouseLeave={() => setHovered(null)}
             />
           ))}
         </svg>
-        <span className="chart-axis chart-axis--bottom num">{formatCompactMoney(0)}</span>
         {active && (
           <ChartTooltip
-            title={formatDate(active.date)}
+            title={labelFormatter(active.date)}
             left={tooltipLeft}
             top={tooltipTop}
             rows={[
               {
-                label: 'Dividendos acumulados',
+                label: valueLabel,
                 value: formatMoney(active.value),
                 color: 'var(--gain)',
               },
             ]}
           />
         )}
-      </div>
-      <div className="chart-times">
-        <span>{formatDate(first.date)}</span>
-        <span>{formatDate(last.date)}</span>
+        </div>
+        <EvolutionTimes points={points} xPercentFor={xPercentFor} />
       </div>
     </>
   )

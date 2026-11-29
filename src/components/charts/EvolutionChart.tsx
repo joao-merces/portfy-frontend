@@ -1,13 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { animate, createScope, svg, stagger } from 'animejs'
 import { ChartTooltip } from './ChartTooltip'
-import { formatCompactMoney, formatDate, formatMoney } from '../../lib/format'
+import { ChartGridLines, ChartYAxis } from './ChartAxes'
+import { EvolutionTimes } from './EvolutionTimes'
+import { niceScale } from './chartScale'
+import { hitAreas } from './hitAreas'
+import { formatDate, formatMoney } from '../../lib/format'
 import type { MarketEvolutionPoint } from '../../lib/market'
 
 const WIDTH = 1000
 const HEIGHT = 300
-const TOP = 26
-const BOTTOM = 258
+const TOP = 14
+const BOTTOM = 286
 
 export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
   const root = useRef<HTMLDivElement>(null)
@@ -30,7 +34,11 @@ export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
     return ((point.date.getTime() - minTime) / (maxTime - minTime)) * WIDTH
   }
 
-  const yFor = (value: number): number => BOTTOM - (value / maxValue) * (BOTTOM - TOP)
+  const xPercentFor = (index: number, point: MarketEvolutionPoint): number =>
+    (xFor(index, point) / WIDTH) * 100
+
+  const scale = niceScale(maxValue)
+  const yFor = (value: number): number => BOTTOM - (value / scale.max) * (BOTTOM - TOP)
 
   const investedLine = points
     .map(
@@ -63,7 +71,7 @@ export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
   const aboveInvested = `${investedLine} L${lastX} 0 L${firstX} 0 Z`
   const belowInvested = `${investedLine} L${lastX} ${HEIGHT} L${firstX} ${HEIGHT} Z`
   const clipId = useId().replace(/:/g, '')
-  const slot = WIDTH / Math.max(points.length, 1)
+  const hits = hitAreas(points.map((point, index) => xFor(index, point)), WIDTH)
 
   const first = points[0]
   const last = points[points.length - 1]
@@ -130,17 +138,16 @@ export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
 
   return (
     <>
-      <div className="chart-frame" ref={root}>
-        <span className="chart-axis chart-axis--top num">{formatCompactMoney(maxValue)}</span>
+      <div className="chart-frame chart-frame--evolution" ref={root}>
+        <ChartYAxis ticks={scale.ticks} yFor={yFor} height={HEIGHT} />
+        <div className="chart-plot">
         <svg
           className="chart-svg"
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           role="img"
           aria-label={description}
         >
-          <line className="chart-grid-line" x1="0" y1={TOP} x2={WIDTH} y2={TOP} />
-          <line className="chart-grid-line" x1="0" y1={(TOP + BOTTOM) / 2} x2={WIDTH} y2={(TOP + BOTTOM) / 2} />
-          <line className="chart-grid-line" x1="0" y1={BOTTOM} x2={WIDTH} y2={BOTTOM} />
+          <ChartGridLines ticks={scale.ticks} yFor={yFor} width={WIDTH} />
           {hasLine && (
             <>
               <defs>
@@ -200,16 +207,15 @@ export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
               className="chart-hit"
               data-field="evolution-hit"
               key={`hit-${point.date.getTime()}-${index}`}
-              x={slot * index}
+              x={hits[index].x}
               y={TOP}
-              width={slot}
+              width={hits[index].width}
               height={BOTTOM - TOP}
               onMouseEnter={() => setHovered(index)}
               onMouseLeave={() => setHovered(null)}
             />
           ))}
         </svg>
-        <span className="chart-axis chart-axis--bottom num">{formatCompactMoney(0)}</span>
         {active && (
           <ChartTooltip
             title={formatDate(active.date)}
@@ -228,10 +234,8 @@ export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
             large
           />
         )}
-      </div>
-      <div className="chart-times">
-        <span>{formatDate(first.date)}</span>
-        <span>{formatDate(last.date)}</span>
+        </div>
+        <EvolutionTimes points={points} xPercentFor={xPercentFor} />
       </div>
     </>
   )

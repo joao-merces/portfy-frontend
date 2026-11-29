@@ -8,14 +8,14 @@ import type { ChartType } from '../lib/chartPreference'
 import { formatDate, formatMoney, formatSignedPercent } from '../lib/format'
 import { dividendTotal, marketEvolution, marketSummary } from '../lib/market'
 import {
-  PERIOD_FILTERS,
+  EVOLUTION_PERIOD_FILTERS,
   appliedEvolution,
-  filterTransactionsByPeriod,
+  filterTransactionsByEvolutionPeriod,
   groupPositions,
   portfolioBalance,
   totalApplied,
 } from '../lib/portfolio'
-import type { PeriodKey } from '../lib/portfolio'
+import type { EvolutionPeriodKey } from '../lib/portfolio'
 import type { ExchangeRates, MarketDividend, MarketQuote, Position, Transaction } from '../types'
 
 export function OverviewSkeleton() {
@@ -65,7 +65,7 @@ export function Overview({
   rates: ExchangeRates
   now: Date
 }) {
-  const [period, setPeriod] = useState<PeriodKey>('12m')
+  const [period, setPeriod] = useState<EvolutionPeriodKey>('12m')
   const [chartType, setChartType] = useState<ChartType>(readChartType)
 
   function chooseChartType(next: ChartType) {
@@ -73,7 +73,10 @@ export function Overview({
     setChartType(next)
   }
 
-  const filtered = useMemo(() => filterTransactionsByPeriod(transactions, period), [transactions, period])
+  const filtered = useMemo(
+    () => filterTransactionsByEvolutionPeriod(transactions, period, now),
+    [transactions, period, now],
+  )
   const applied = useMemo(() => totalApplied(filtered), [filtered])
   const balance = useMemo(() => portfolioBalance(positions), [positions])
   const points = useMemo(() => appliedEvolution(filtered), [filtered])
@@ -123,13 +126,15 @@ export function Overview({
           </div>
           <div className="chart-toolbar">
             <div className="segmented" role="group" aria-label="Período das aplicações">
-              {PERIOD_FILTERS.map((filter) => (
+              {EVOLUTION_PERIOD_FILTERS.map((filter) => (
                 <button
                   key={filter.key}
                   type="button"
                   className="segment"
                   data-active={period === filter.key || undefined}
                   aria-pressed={period === filter.key}
+                  data-field="evolution-period"
+                  data-period={filter.key}
                   onClick={() => setPeriod(filter.key)}
                 >
                   {filter.label}

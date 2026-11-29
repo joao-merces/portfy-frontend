@@ -8,13 +8,16 @@ import {
   ChevronDown,
   CircleDollarSign,
   Clock3,
+  Download,
   FileInput,
   Layers,
   LayoutGrid,
   LogOut,
   Plus,
   Settings,
+  SlidersHorizontal,
   TrendingUp,
+  Upload,
   Wallet,
   X,
   type LucideIcon,
@@ -39,6 +42,9 @@ export type IconName =
   | 'settings'
   | 'clock'
   | 'growth'
+  | 'download'
+  | 'upload'
+  | 'filters'
 
 const ICONS: Readonly<Record<IconName, LucideIcon>> = {
   overview: LayoutGrid,
@@ -59,6 +65,9 @@ const ICONS: Readonly<Record<IconName, LucideIcon>> = {
   settings: Settings,
   clock: Clock3,
   growth: TrendingUp,
+  download: Download,
+  upload: Upload,
+  filters: SlidersHorizontal,
 }
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {

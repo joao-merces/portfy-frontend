@@ -1,3 +1,4 @@
+import { ASSET_TYPE_ORDER, assetTypeLabel } from '../types'
 import { marketSymbolForAsset } from './assetCatalog'
 import { dateKey } from './format'
 import type { EvolutionPoint, PeriodKey } from './portfolio'
@@ -152,18 +153,43 @@ export function marketEvolution(
   })
 }
 
-export function dividendPoints(
+export interface DividendGroup {
+  type: string
+  label: string
+  total: number
+}
+
+export interface DividendBreakdown {
+  points: EvolutionPoint[]
+  monthlyPoints: EvolutionPoint[]
+  groups: DividendGroup[]
+  total: number
+}
+
+interface DividendEntry {
+  month: string
+  assetType: string
+  value: number
+}
+
+function dividendEntries(
   dividends: MarketDividend[],
   transactions: Transaction[],
   rates: ExchangeRates,
   spotRate: number | undefined,
   period: PeriodKey,
   now: Date,
-): { date: Date; value: number }[] {
+): DividendEntry[] {
   const todayKey = dateKey(now.toISOString())
   const startKey = periodStartKey(period, now)
-  const byMonth = new Map<string, number>()
+  const assetTypes = new Map<string, string>()
 
+  for (const transaction of transactions) {
+    const symbol = marketSymbolForAsset(transaction.asset_name)
+    if (!assetTypes.has(symbol)) assetTypes.set(symbol, transaction.asset_type)
+  }
+
+  const entries: DividendEntry[] = []
   for (const dividend of dividends) {
     const paymentDate = dateKey(dividend.paymentDate)
     if (paymentDate > todayKey || paymentDate < startKey) continue
@@ -175,15 +201,74 @@ export function dividendPoints(
     const rate = dividendRate(dividend, paymentDate, rates, spotRate)
     if (rate === null) continue
 
-    const month = paymentDate.slice(0, 7)
-    byMonth.set(month, (byMonth.get(month) ?? 0) + dividend.amount * quantity * rate)
+    entries.push({
+      month: paymentDate.slice(0, 7),
+      assetType: assetTypes.get(dividend.symbol) ?? 'UNKNOWN',
+      value: dividend.amount * quantity * rate,
+    })
   }
 
+  return entries
+}
+
+function buildDividendBreakdown(entries: DividendEntry[]): DividendBreakdown {
+  const byMonth = new Map<string, number>()
+  const byType = new Map<string, number>()
+  let total = 0
+
+  for (const entry of entries) {
+    byMonth.set(entry.month, (byMonth.get(entry.month) ?? 0) + entry.value)
+    byType.set(entry.assetType, (byType.get(entry.assetType) ?? 0) + entry.value)
+    total += entry.value
+  }
+
+  const months = [...byMonth.entries()].sort(([left], [right]) => left.localeCompare(right))
   let running = 0
-  return [...byMonth.keys()].sort().map((month) => {
-    running += byMonth.get(month) ?? 0
-    return { date: new Date(`${month}-01T12:00:00-03:00`), value: round(running) }
-  })
+  const points: EvolutionPoint[] = []
+  const monthlyPoints: EvolutionPoint[] = []
+
+  for (const [month, value] of months) {
+    running += value
+    const date = new Date(`${month}-01T12:00:00-03:00`)
+    points.push({ date, value: round(running) })
+    monthlyPoints.push({ date, value: round(value) })
+  }
+
+  const types = [
+    ...ASSET_TYPE_ORDER.filter((type) => byType.has(type)),
+    ...[...byType.keys()].filter((type) => !ASSET_TYPE_ORDER.includes(type)).sort(),
+  ]
+  const groups = types.map((type) => ({
+    type,
+    label: type === 'UNKNOWN' ? 'Outros' : assetTypeLabel(type),
+    total: round(byType.get(type) ?? 0),
+  }))
+
+  return { points, monthlyPoints, groups, total: round(total) }
+}
+
+export function dividendBreakdown(
+  dividends: MarketDividend[],
+  transactions: Transaction[],
+  rates: ExchangeRates,
+  spotRate: number | undefined,
+  period: PeriodKey,
+  now: Date,
+): DividendBreakdown {
+  return buildDividendBreakdown(
+    dividendEntries(dividends, transactions, rates, spotRate, period, now),
+  )
+}
+
+export function dividendPoints(
+  dividends: MarketDividend[],
+  transactions: Transaction[],
+  rates: ExchangeRates,
+  spotRate: number | undefined,
+  period: PeriodKey,
+  now: Date,
+): EvolutionPoint[] {
+  return dividendBreakdown(dividends, transactions, rates, spotRate, period, now).points
 }
 
 export function dividendTotal(
@@ -194,8 +279,7 @@ export function dividendTotal(
   period: PeriodKey,
   now: Date,
 ): number {
-  const points = dividendPoints(dividends, transactions, rates, spotRate, period, now)
-  return points.length > 0 ? points[points.length - 1].value : 0
+  return dividendBreakdown(dividends, transactions, rates, spotRate, period, now).total
 }
 
 function quantityAtDate(transactions: Transaction[], symbol: string, date: string): number {
