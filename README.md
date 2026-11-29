@@ -1,78 +1,128 @@
-# React + TypeScript + Vite
+# Portfy
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Frontend do Portfy, um gerenciador de carteira de investimentos. A interface é em pt-BR e consome a API do repositório `portfy-backend`.
 
-Currently, two official plugins are available:
+## Funcionalidades
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Cadastro, login e autenticação com JWT.
+- Carteiras com visão geral, dividendos, ativos e movimentações.
+- Importação e exportação de movimentações em CSV, XLSX e XLS.
+- Cotações de mercado, dividendos e busca de tickers da B3.
+- Configurações da conta: dados, e-mail, senha e exclusão.
+- Tema claro e escuro, componentes próprios e gráficos SVG.
 
-## React Compiler
+## Pré-requisitos
 
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
+- Node.js `^20.19.0 || ^22.13.0 || >=24`
+- npm
+- API do `portfy-backend` rodando, por padrão em `http://localhost:8080`
 
-Note: This will impact Vite dev & build performances.
-You can also try [the experimental native React Compiler support in plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md#rust-react-compiler) by using `compiler: true` in the plugin options instead of using the Babel plugin.
+O repositório não declara `engines`. A faixa de Node acima vem dos requisitos das dependências principais, como Vite, plugin React e ESLint.
 
-## Expanding the ESLint configuration
+## Rodando localmente
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+1. Instale as dependências:
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm ci
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+2. Se a API não estiver em `http://localhost:8080`, crie `.env.local` na raiz:
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```dotenv
+VITE_API_URL=http://localhost:8080
 ```
+
+Variáveis expostas ao navegador usam o prefixo `VITE_`. Não coloque segredos nesse arquivo.
+
+3. Suba a API do `portfy-backend` e inicie o frontend:
+
+```bash
+npm run dev
+```
+
+Abra o endereço mostrado pelo Vite. Sem `VITE_API_URL`, o cliente usa `http://localhost:8080`.
+
+## Scripts
+
+| Comando | O que faz |
+| --- | --- |
+| `npm run dev` | Inicia o servidor de desenvolvimento com HMR |
+| `npm run build` | Roda `tsc -b` e gera o build em `dist/` |
+| `npm run lint` | Roda ESLint em todo o projeto |
+| `npm run preview` | Serve localmente o build gerado |
+
+Não há script nem configuração de testes automatizados neste repositório.
+
+## Rotas
+
+O app usa rotas por hash. Caminhos sem `#` são reescritos para o formato de hash em `src/main.tsx`.
+
+| Rota | Tela |
+| --- | --- |
+| `#/` | Landing |
+| `#/login` | Login |
+| `#/register` | Cadastro |
+| `#/dashboard` | Visão geral |
+| `#/dashboard/dividendos` | Dividendos |
+| `#/dashboard/ativos` | Ativos |
+| `#/dashboard/movimentacoes` | Movimentações |
+| `#/dashboard/importar` | Importar e exportar |
+| `#/configuracoes` ou `#/configuracoes/conta` | Configurações da conta |
+
+Rotas desconhecidas voltam para a landing. A navegação é implementada em `src/lib/router.ts`.
+
+## API e autenticação
+
+O cliente em `src/lib/api.ts` usa `fetch` contra `VITE_API_URL`. O token JWT fica em `localStorage` na chave `portfy:token` e é enviado como `Authorization: Bearer <token>`. Respostas `401` limpam o token; Dashboard e Configurações redirecionam para o login. Não há fluxo de refresh token.
+
+Endpoints usados:
+
+- `POST /auth/register` e `POST /auth/login`
+- `GET /me`, `PATCH /me/email`, `PATCH /me/password` e `DELETE /me`
+- `GET /wallets` e `POST /wallets`
+- `GET /transactions`, `POST /transactions` e `GET /existing-transactions`
+- `GET /market/quotes` e `GET /market/dividends`
+
+A conversão USD/BRL usa `api.frankfurter.dev`. A busca de tickers da B3 usa `brapi.dev`. Essas duas chamadas são diretas do navegador; as demais passam pela API.
+
+## Importação e exportação
+
+A tela de importação aceita CSV, XLSX e XLS com até 500 linhas. Ela mostra prévia, valida colunas e registra cada movimentação com `POST /transactions`.
+
+Os cabeçalhos aceitos cobrem data, nome ou ticker, quantidade, valor ou preço, tipo da operação, classe do ativo e moeda. A classe pode usar rótulos em português ou valores como `BRAZILIAN_STOCK`, `BRAZILIAN_FII` e `CRYPTO`. Ativos em USD usam a cotação do dia para conversão para BRL.
+
+A exportação gera arquivos CSV ou XLSX da carteira selecionada. Templates de importação também são gerados pela interface.
+
+## Estrutura do projeto
+
+```text
+src/
+├── components/        # navegação, carteiras, gráficos e componentes de UI
+├── lib/               # API, auth, router, tema, carteira, planilhas e erros
+├── pages/             # Landing, Login, Register, Dashboard e Settings
+├── styles/            # tokens.css, base.css e app.css
+├── types.ts           # tipos de domínio
+├── App.tsx            # seleção da tela pela rota
+└── main.tsx           # bootstrap do React e reescrita de rotas
+```
+
+O estado usa apenas hooks locais do React. Não há Redux, Zustand, Context ou biblioteca de consultas. O tema fica em `localStorage` na chave `portfy:theme`, com fallback para a preferência do sistema.
+
+## Stack
+
+- React 19 e TypeScript
+- Vite 8 com React Compiler via Babel
+- ESLint 10 com regras de React Hooks e React Refresh
+- CSS puro com variáveis e tema claro/escuro
+- Lucide para ícones e AnimeJS para animações
+- SheetJS para importação e exportação de planilhas
+
+## Validação
+
+```bash
+npm run lint
+npm run build
+```
+
+Execute os dois comandos antes de abrir um pull request. Não há testes automatizados configurados.
