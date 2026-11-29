@@ -3,6 +3,8 @@ import { AllocationDonut } from '../components/charts/AllocationDonut'
 import { EvolutionBarChart } from '../components/charts/EvolutionBarChart'
 import { EvolutionChart } from '../components/charts/EvolutionChart'
 import { EmptyState, Icon, Panel, Stat } from '../components/ui'
+import { readChartType, saveChartType } from '../lib/chartPreference'
+import type { ChartType } from '../lib/chartPreference'
 import { formatDate, formatMoney, formatSignedPercent } from '../lib/format'
 import { dividendTotal, marketEvolution, marketSummary } from '../lib/market'
 import {
@@ -63,8 +65,13 @@ export function Overview({
   rates: ExchangeRates
   now: Date
 }) {
-  const [period, setPeriod] = useState<PeriodKey>('all')
-  const [chartType, setChartType] = useState<'line' | 'bar'>('line')
+  const [period, setPeriod] = useState<PeriodKey>('12m')
+  const [chartType, setChartType] = useState<ChartType>(readChartType)
+
+  function chooseChartType(next: ChartType) {
+    saveChartType(next)
+    setChartType(next)
+  }
 
   const filtered = useMemo(() => filterTransactionsByPeriod(transactions, period), [transactions, period])
   const applied = useMemo(() => totalApplied(filtered), [filtered])
@@ -135,7 +142,7 @@ export function Overview({
                 className="segment"
                 data-active={chartType === 'line' || undefined}
                 aria-pressed={chartType === 'line'}
-                onClick={() => setChartType('line')}
+                onClick={() => chooseChartType('line')}
               >
                 <Icon name="line" />
                 Linha
@@ -145,7 +152,7 @@ export function Overview({
                 className="segment"
                 data-active={chartType === 'bar' || undefined}
                 aria-pressed={chartType === 'bar'}
-                onClick={() => setChartType('bar')}
+                onClick={() => chooseChartType('bar')}
               >
                 <Icon name="bar" />
                 Barras

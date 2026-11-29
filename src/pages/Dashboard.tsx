@@ -50,6 +50,7 @@ export function Dashboard({ tab }: { tab: Tab }) {
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [rates, setRates] = useState<ExchangeRates>({})
   const [quotes, setQuotes] = useState<Record<string, MarketQuote>>({})
+  const [quotesLoading, setQuotesLoading] = useState(true)
   const [dividends, setDividends] = useState<MarketDividend[]>([])
   const [indexerSeries, setIndexerSeries] = useState<IndexerSeries>({})
   const [spotRate, setSpotRate] = useState<number | undefined>(undefined)
@@ -98,6 +99,7 @@ export function Dashboard({ tab }: { tab: Tab }) {
         setWalletId(nextWalletId)
         setPositions(nextPositions)
         setTransactions(nextTransactions)
+        setQuotesLoading(true)
         setStatus('ready')
       })
       .catch((cause: unknown) => {
@@ -185,6 +187,7 @@ export function Dashboard({ tab }: { tab: Tab }) {
         if (!active) return
         setQuotes({})
         setDividends([])
+        setQuotesLoading(false)
       })
       return () => {
         active = false
@@ -200,11 +203,13 @@ export function Dashboard({ tab }: { tab: Tab }) {
         if (!active) return
         setQuotes(quoteData.quotes)
         setDividends(dividendData.dividends)
+        setQuotesLoading(false)
       })
       .catch(() => {
         if (!active) return
         setQuotes({})
         setDividends([])
+        setQuotesLoading(false)
       })
 
     return () => {
@@ -248,7 +253,10 @@ export function Dashboard({ tab }: { tab: Tab }) {
     () => toBrlPositions(positions, transactions, rates),
     [positions, transactions, rates],
   )
-  const readyForRates = useMemo(() => ratesReadyFor(transactions, rates), [transactions, rates])
+  const readyForOverview = useMemo(
+    () => ratesReadyFor(transactions, rates) && !quotesLoading,
+    [transactions, rates, quotesLoading],
+  )
 
   function handleSelectWallet(id: string) {
     setWalletId(id)
@@ -336,7 +344,7 @@ export function Dashboard({ tab }: { tab: Tab }) {
         )}
         {status === 'ready' && wallets.length > 0 &&
           (tab === 'overview' ? (
-            readyForRates ? (
+            readyForOverview ? (
               <Overview
                 positions={brlPositions}
                 transactions={brlTransactions}
