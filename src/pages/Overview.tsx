@@ -146,12 +146,16 @@ export function Overview({
       </div>
 
       <dl className="stats stats--market">
-        <Stat term="Saldo em carteira">{formatMoney(balance)}</Stat>
-        <Stat term="Posições abertas">{positions.length}</Stat>
-        <Stat term="Última movimentação">
+        <Stat term="Saldo em carteira" icon="wallet">
+          {formatMoney(balance)}
+        </Stat>
+        <Stat term="Posições abertas" icon="assets">
+          {positions.length}
+        </Stat>
+        <Stat term="Última movimentação" icon="clock">
           {latest ? formatDate(latest.transaction_date) : 'Nenhuma no período'}
         </Stat>
-        <Stat term="Valorização">
+        <Stat term="Valorização" icon="growth">
           {summary.priced > 0 ? (
             <span className={summary.gain >= 0 ? 'cell-buy' : 'cell-sell'}>
               {formatMoney(summary.gain)}{' '}
@@ -161,7 +165,9 @@ export function Overview({
             'Cotação pendente'
           )}
         </Stat>
-        <Stat term="Dividendos (12m)">{formatMoney(dividendValue)}</Stat>
+        <Stat term="Dividendos (12m)" icon="dividends">
+          {formatMoney(dividendValue)}
+        </Stat>
       </dl>
     </>
   )

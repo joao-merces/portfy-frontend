@@ -7,7 +7,9 @@ import { EmptyState, Toast, useToast } from '../components/ui'
 import { ApiError, api, clearToken, usdBrlRate } from '../lib/api'
 import { marketSymbolForAsset } from '../lib/assetCatalog'
 import { describeError } from '../lib/errors'
-import { revealFieldError } from '../lib/motion'
+import { showFormError } from '../lib/formFeedback'
+import { indexerRanges } from '../lib/fixedIncome'
+import type { IndexerSeries } from '../lib/fixedIncome'
 import { ratesReadyFor, toBrlPositions, toBrlTransactions } from '../lib/portfolio'
 import { navigate } from '../lib/router'
 import type { Tab } from '../lib/router'
@@ -49,12 +51,23 @@ export function Dashboard({ tab }: { tab: Tab }) {
   const [rates, setRates] = useState<ExchangeRates>({})
   const [quotes, setQuotes] = useState<Record<string, MarketQuote>>({})
   const [dividends, setDividends] = useState<MarketDividend[]>([])
+  const [indexerSeries, setIndexerSeries] = useState<IndexerSeries>({})
   const [spotRate, setSpotRate] = useState<number | undefined>(undefined)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const now = useMemo(() => new Date(), [])
-  const todayKey = now.toISOString().slice(0, 10)
+  const todayKey = new Date(now.getTime() - now.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 10)
+  const fixedRanges = useMemo(
+    () => indexerRanges(positions, transactions, now),
+    [positions, transactions, now],
+  )
+  const visibleIndexerSeries = useMemo(
+    () => (fixedRanges.size > 0 ? indexerSeries : {}),
+    [fixedRanges, indexerSeries],
+  )
   const { toast, showToast, dismissToast } = useToast()
 
   useEffect(() => {
@@ -197,6 +210,33 @@ export function Dashboard({ tab }: { tab: Tab }) {
     }
   }, [positions, transactions, todayKey])
 
+  useEffect(() => {
+    let active = true
+    const controller = new AbortController()
+    if (fixedRanges.size === 0) {
+      return
+    }
+
+    Promise.all(
+      [...fixedRanges].map(async ([indexer, range]) => {
+        try {
+          const data = await api.listIndexerSeries(indexer, range.start, range.end, controller.signal)
+          return [indexer, data.points] as const
+        } catch {
+          return null
+        }
+      }),
+    ).then((entries) => {
+      if (!active) return
+      setIndexerSeries(Object.fromEntries(entries.filter((entry) => entry !== null)))
+    })
+
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [fixedRanges])
+
   const brlTransactions = useMemo(
     () => toBrlTransactions(transactions, rates),
     [transactions, rates],
@@ -222,11 +262,7 @@ export function Dashboard({ tab }: { tab: Tab }) {
       return
     }
 
-    showToast(detail.message, 'error')
-
-    if (detail.field) {
-      revealFieldError(detail.field)
-    }
+    showFormError(cause, { notify: showToast })
   }
 
   function handleWalletCreated(wallet: Wallet) {
@@ -281,6 +317,7 @@ export function Dashboard({ tab }: { tab: Tab }) {
               positions={positions}
               onCreated={handleTransactionCreated}
               onError={reportError}
+              notify={showToast}
             />
           </div>
         </div>
@@ -319,6 +356,8 @@ export function Dashboard({ tab }: { tab: Tab }) {
               rates={rates}
               quotes={quotes}
               spotRate={spotRate}
+              indexerSeries={visibleIndexerSeries}
+              now={now}
             />
           ) : tab === 'movements' ? (
             <Movements transactions={transactions} rates={rates} />

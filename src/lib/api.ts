@@ -2,6 +2,8 @@ import type {
   ApiErrorBody,
   CreateTransactionInput,
   CreateWalletInput,
+  IndexerSeriesResponse,
+  Indexer,
   LoginResponse,
   MarketDividendResponse,
   MarketQuote,
@@ -20,6 +22,7 @@ const usdBrlCache = new Map<string, number>()
 const tickerCache = new Map<string, TickerSuggestion[]>()
 const quoteCache = new Map<string, MarketQuote>()
 const dividendCache = new Map<string, MarketDividendResponse>()
+const indexerCache = new Map<string, IndexerSeriesResponse>()
 
 export class ApiError extends Error {
   readonly status: number
@@ -200,6 +203,24 @@ export const api = {
     const params = new URLSearchParams({ symbols: unique.join(','), startDate, endDate })
     const payload = await request<MarketDividendResponse>(`/market/dividends?${params}`, { signal })
     dividendCache.set(key, payload)
+    return payload
+  },
+
+  async listIndexerSeries(
+    indexer: Indexer,
+    startDate: string,
+    endDate: string,
+    signal?: AbortSignal,
+  ): Promise<IndexerSeriesResponse> {
+    const key = `${indexer}|${startDate}|${endDate}`
+    const cached = indexerCache.get(key)
+    if (cached) {
+      return cached
+    }
+
+    const params = new URLSearchParams({ indexer, startDate, endDate })
+    const payload = await request<IndexerSeriesResponse>(`/market/indexers?${params}`, { signal })
+    indexerCache.set(key, payload)
     return payload
   },
 }

@@ -6,7 +6,9 @@ export type AssetType =
   | 'AMERICAN_FII'
   | 'AMERICAN_ETF'
   | 'CRYPTO'
+  | 'FIXED_INCOME'
 
+export type Indexer = 'CDI' | 'IPCA'
 export type TransactionType = 'BUY' | 'SELL'
 
 export type ExchangeRates = Record<string, number>
@@ -38,6 +40,10 @@ export interface Transaction {
   quantity: number
   price: number
   transaction_date: string
+  indexer: Indexer | string | null
+  indexer_rate: number | null
+  maturity_date: string | null
+  no_maturity: boolean
 }
 
 export interface Position {
@@ -48,6 +54,10 @@ export interface Position {
   quantity: number
   avg_price: number
   total_balance: number
+  indexer: Indexer | string | null
+  indexer_rate: number | null
+  maturity_date: string | null
+  no_maturity: boolean
 }
 
 export interface LoginResponse {
@@ -71,6 +81,10 @@ export interface CreateTransactionInput {
   quantity: number
   price: number
   transaction_date: string
+  indexer?: string
+  indexer_rate?: number
+  maturity_date?: string
+  no_maturity?: boolean
 }
 
 export interface ApiErrorBody {
@@ -113,10 +127,24 @@ export interface MarketDividendResponse {
   unavailable: string[]
 }
 
+export interface IndexerPoint {
+  date: string
+  value: number
+}
+
+export interface IndexerSeriesResponse {
+  indexer: Indexer
+  unit: string
+  points: IndexerPoint[]
+}
+
+export const INDEXERS: readonly Indexer[] = ['CDI', 'IPCA']
+
 export const ASSET_TYPE_ORDER: readonly string[] = [
   'BRAZILIAN_STOCK',
   'BRAZILIAN_FII',
   'BRAZILIAN_ETF',
+  'FIXED_INCOME',
   'CRYPTO',
   'AMERICAN_STOCK',
   'AMERICAN_ETF',
@@ -127,6 +155,7 @@ export const ASSET_TYPE_LABELS: Readonly<Record<string, string>> = {
   BRAZILIAN_STOCK: 'Ação',
   BRAZILIAN_FII: 'FII',
   BRAZILIAN_ETF: 'ETF brasileiro',
+  FIXED_INCOME: 'Renda fixa',
   CRYPTO: 'Criptomoeda',
   AMERICAN_STOCK: 'Stocks',
   AMERICAN_ETF: 'ETFs americanos',
@@ -139,4 +168,8 @@ export function assetTypeLabel(type: string): string {
 
 export function isUsdAsset(type: string): boolean {
   return type === 'AMERICAN_STOCK' || type === 'AMERICAN_ETF' || type === 'AMERICAN_FII'
+}
+
+export function isFixedIncome(type: string): boolean {
+  return type === 'FIXED_INCOME'
 }

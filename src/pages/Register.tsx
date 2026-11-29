@@ -1,24 +1,39 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { ApiError, api, setToken } from '../lib/api'
+import { api, setToken } from '../lib/api'
+import { showFormError } from '../lib/formFeedback'
 import { navigate } from '../lib/router'
-import { Button, Field, Logo } from '../components/ui'
-
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : 'Não foi possível criar a conta. Tente novamente.'
-}
+import { Button, Field, Logo, Toast, useToast } from '../components/ui'
 
 export function Register() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const { toast, showToast, dismissToast } = useToast()
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
-    setError('')
+    setErrors({})
+
+    const feedback = { notify: showToast, setErrors }
+    if (!name.trim()) {
+      showFormError(new Error('Informe seu nome.'), feedback, 'name')
+      setBusy(false)
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      showFormError(new Error('Informe um e-mail válido.'), feedback, 'email')
+      setBusy(false)
+      return
+    }
+    if (password.length < 8) {
+      showFormError(new Error('A senha deve ter pelo menos 8 caracteres.'), feedback, 'password')
+      setBusy(false)
+      return
+    }
 
     try {
       await api.register({ name, email, password })
@@ -26,7 +41,7 @@ export function Register() {
       setToken(response.token)
       navigate('/dashboard')
     } catch (cause) {
-      setError(errorMessage(cause))
+      showFormError(cause, { notify: showToast, setErrors })
       setBusy(false)
     }
   }
@@ -40,11 +55,13 @@ export function Register() {
           <p className="auth-text">Uma conta para acompanhar todas as suas carteiras.</p>
         </div>
 
-        <form className="form" onSubmit={handleSubmit}>
+        <form className="form" noValidate onSubmit={handleSubmit}>
           <Field
             id="register-name"
             label="Nome"
+            dataField="name"
             value={name}
+            error={errors.name}
             placeholder="Seu nome"
             autoComplete="name"
             required
@@ -54,7 +71,9 @@ export function Register() {
             id="register-email"
             label="E-mail"
             type="email"
+            dataField="email"
             value={email}
+            error={errors.email}
             placeholder="voce@exemplo.com"
             autoComplete="email"
             required
@@ -64,17 +83,14 @@ export function Register() {
             id="register-password"
             label="Senha"
             type="password"
+            dataField="password"
             value={password}
+            error={errors.password}
             placeholder="Pelo menos 8 caracteres"
             autoComplete="new-password"
             required
             onChange={setPassword}
           />
-          {error && (
-            <p className="notice" role="alert">
-              {error}
-            </p>
-          )}
           <div className="form-actions">
             <Button type="submit" block disabled={busy}>
               {busy ? 'Criando conta…' : 'Criar conta'}
@@ -88,6 +104,7 @@ export function Register() {
         <a className="auth-back" href="#/">
           Voltar ao início
         </a>
+        <Toast toast={toast} onDismiss={dismissToast} />
       </div>
     </div>
   )

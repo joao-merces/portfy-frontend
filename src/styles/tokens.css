@@ -14,6 +14,8 @@
   --chart-4: #8b6f47;
   --chart-5: #486b84;
   --chart-6: #7a5670;
+  --applied: #1f6656;
+  --appreciation: #79b299;
 
   --serif: 'Newsreader', Georgia, 'Times New Roman', serif;
   --step--1: clamp(0.875rem, 0.84rem + 0.17vw, 0.95rem);
@@ -54,4 +56,6 @@ html[data-theme='dark'] {
   --chart-4: #c2a272;
   --chart-5: #7aa6c4;
   --chart-6: #b18da8;
+  --applied: #6db69c;
+  --appreciation: #a3d8c2;
 }

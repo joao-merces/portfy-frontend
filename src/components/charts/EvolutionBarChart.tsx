@@ -40,7 +40,7 @@ export function EvolutionBarChart({ points }: { points: MarketEvolutionPoint[] }
     active
       ? Math.max(8, (Math.min(yFor(active.invested), yFor(active.value)) / HEIGHT) * 100)
       : 0
-  const resultColor = active && active.gain < 0 ? 'var(--loss)' : 'var(--gain)'
+  const resultColor = active && active.gain < 0 ? 'var(--loss)' : 'var(--appreciation)'
   const resultLabel = active && active.gain < 0 ? 'Desvalorização' : 'Valorização'
 
   useEffect(() => {
@@ -124,14 +124,14 @@ export function EvolutionBarChart({ points }: { points: MarketEvolutionPoint[] }
             left={tooltipLeft}
             top={tooltipTop}
             rows={[
-              { label: 'Aplicado', value: formatMoney(active.invested), color: 'var(--chart-3)' },
-              { label: 'Valor de mercado', value: formatMoney(active.value), color: resultColor },
+              { label: 'Aplicado', value: formatMoney(active.invested), color: 'var(--applied)' },
               {
                 label: resultLabel,
                 value: formatMoney(active.gain),
                 color: resultColor,
                 tone: active.gain >= 0 ? 'gain' : 'loss',
               },
+              { label: 'Valor de mercado', value: formatMoney(active.value), color: 'var(--appreciation)' },
             ]}
             large
           />

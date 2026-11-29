@@ -7,6 +7,7 @@ interface PopoverProps {
   panelLabel: string
   align?: 'start' | 'end'
   className?: string
+  panelClassName?: string
   dataField?: string
   disabled?: boolean
   children: (close: () => void) => ReactNode
@@ -17,6 +18,7 @@ export function Popover({
   panelLabel,
   align = 'end',
   className = '',
+  panelClassName = '',
   dataField,
   disabled = false,
   children,
@@ -101,7 +103,9 @@ export function Popover({
       {open && (
         <div
           ref={panel}
-          className={`popover-panel popover-panel--${align}`}
+          className={['popover-panel', `popover-panel--${align}`, panelClassName]
+            .filter(Boolean)
+            .join(' ')}
           id={panelId}
           role="dialog"
           aria-label={panelLabel}

@@ -31,7 +31,6 @@ export function SelectField({
         value={value}
         data-field={dataField ?? id}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
         onChange={(event) => onChange(event.target.value)}
       >
         {options.map((option) => (
@@ -40,11 +39,6 @@ export function SelectField({
           </option>
         ))}
       </select>
-      {error && (
-        <span className="notice field-notice" id={`${id}-error`} role="alert">
-          {error}
-        </span>
-      )}
     </label>
   )
 }

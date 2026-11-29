@@ -7,6 +7,10 @@ import type { AssetGroup } from '../../lib/portfolio'
 
 const CENTER = 90
 const RADIUS = 68
+const shareFormatter = new Intl.NumberFormat('pt-BR', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
 
 interface DonutSegment {
   type: string
@@ -161,8 +165,11 @@ export function AllocationDonut({ groups }: { groups: AssetGroup[] }) {
             left={pointer.left}
             top={pointer.top}
             rows={[
-              { label: 'Valor', value: formatMoney(hovered.total), color: hovered.color },
-              { label: 'Participação', value: formatPercent(hovered.percent) },
+              { label: 'Aplicado', value: formatMoney(hovered.total), color: hovered.color },
+              {
+                label: 'Participação',
+                value: `${shareFormatter.format(hovered.percent)}%`,
+              },
             ]}
             large
           />

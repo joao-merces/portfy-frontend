@@ -307,6 +307,9 @@
 }
 
 .stat-term {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   color: var(--muted);
   font-size: var(--step--1);
 }
@@ -433,11 +436,11 @@
 }
 
 .chart-legend-swatch--invested {
-  background: var(--chart-3);
+  background: var(--applied);
 }
 
 .chart-legend-swatch--market {
-  background: var(--gain);
+  background: var(--appreciation);
 }
 
 .chart-legend-swatch--gain {
@@ -445,7 +448,7 @@
 }
 
 .evolution-invested-line {
-  stroke: var(--chart-3);
+  stroke: var(--applied);
   stroke-width: 1.75;
 }
 
@@ -455,12 +458,12 @@
 }
 
 .evolution-invested-area {
-  fill: var(--chart-3);
+  fill: var(--applied);
   fill-opacity: 0.16;
 }
 
 .evolution-gain-area {
-  fill: var(--gain);
+  fill: var(--appreciation);
   fill-opacity: 0.22;
 }
 
@@ -470,7 +473,7 @@
 }
 
 .evolution-market-line {
-  stroke: var(--gain);
+  stroke: var(--appreciation);
 }
 
 .evolution-invested-dot,
@@ -479,11 +482,11 @@
 }
 
 .evolution-invested-dot {
-  stroke: var(--chart-3);
+  stroke: var(--applied);
 }
 
 .evolution-market-dot {
-  stroke: var(--gain);
+  stroke: var(--appreciation);
 }
 
 .chart-axis {
@@ -923,6 +926,33 @@
   opacity: 0.65;
 }
 
+@keyframes field-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  20% {
+    transform: translateX(-7px);
+  }
+
+  40% {
+    transform: translateX(6px);
+  }
+
+  60% {
+    transform: translateX(-4px);
+  }
+
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+.field-shake {
+  animation: field-shake 420ms ease-in-out;
+}
+
 .autocomplete {
   position: relative;
 }
@@ -1043,6 +1073,13 @@
   box-shadow: 0 1rem 2.5rem rgb(0 0 0 / 12%);
 }
 
+.popover-panel--fixed {
+  width: min(28rem, calc(100vw - 2rem));
+  max-height: min(42rem, calc(100vh - 7rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .popover-panel--end {
   right: 0;
 }
@@ -1115,10 +1152,30 @@
   margin-top: var(--space-4);
 }
 
+.transaction-form--fixed {
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.transaction-form--fixed .form-pair {
+  gap: var(--space-3);
+}
+
 .form-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
+}
+
+.fixed-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.fixed-grid > .field-hint {
+  grid-column: 1 / -1;
+  margin-top: -0.75rem;
 }
 
 .field-notice {
@@ -1169,11 +1226,11 @@
 }
 
 .chart-bar.evolution-invested-bar {
-  fill: var(--chart-3);
+  fill: var(--applied);
 }
 
 .chart-bar.evolution-gain-bar {
-  fill: var(--gain);
+  fill: var(--appreciation);
 }
 
 .chart-bar.evolution-loss-bar {
@@ -1729,6 +1786,10 @@
     position: static;
     width: 100%;
     margin-top: var(--space-2);
+  }
+
+  .popover-panel--fixed {
+    max-height: calc(100vh - 2rem);
   }
 
   .stats {

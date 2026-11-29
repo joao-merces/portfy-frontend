@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent, ReactNode, RefObject } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { AppRail } from '../components/AppRail'
 import { Button, Field, Modal, Toast, useToast } from '../components/ui'
 import type { ToastTone } from '../components/ui'
 import { ApiError, api, clearToken, setToken } from '../lib/api'
 import { describeError } from '../lib/errors'
-import { revealFieldError } from '../lib/motion'
+import { showFormError, type FormErrorFeedback } from '../lib/formFeedback'
 import { navigate, settingsHref } from '../lib/router'
 import type { SettingsSection } from '../lib/router'
 import type { User } from '../types'
@@ -18,21 +18,11 @@ const SECTIONS: readonly { key: SettingsSection; label: string }[] = [
 
 type Notify = (message: string, tone?: ToastTone) => void
 type FormErrors = Record<string, string>
-
-interface FormFeedback {
-  setErrors: (errors: FormErrors) => void
-  notify: Notify
-  root: RefObject<HTMLFormElement | null>
-}
+type FormFeedback = FormErrorFeedback
 
 /** Mostra o erro no campo, em um toast, e faz o campo tremer. */
-function showFieldError({ setErrors, notify, root }: FormFeedback, message: string, field?: string) {
-  setErrors({ [field ?? 'form']: message })
-  notify(message, 'error')
-  if (field) {
-    // Espera o React aplicar o estado de erro antes de animar o campo.
-    window.requestAnimationFrame(() => revealFieldError(field, root.current ?? document))
-  }
+function showFieldError(feedback: FormFeedback, message: string, field?: string) {
+  showFormError(new Error(message), feedback, field)
 }
 
 /** Traduz um erro da API em erros de campo; sessão expirada leva ao login. */
@@ -43,7 +33,7 @@ function handleFailure(cause: unknown, feedback: FormFeedback) {
     navigate('/login')
     return
   }
-  showFieldError(feedback, detail.message, detail.field)
+  showFormError(cause, feedback)
 }
 
 function SettingsRow({
@@ -142,7 +132,6 @@ function EmailForm({
         required
         onChange={setPassword}
       />
-      {errors.form && <p className="notice field-notice">{errors.form}</p>}
       <div>
         <Button type="submit" small disabled={busy}>
           {busy ? 'Salvando…' : 'Alterar e-mail'}
@@ -227,7 +216,6 @@ function PasswordForm({ notify }: { notify: Notify }) {
         required
         onChange={setConfirm}
       />
-      {errors.form && <p className="notice field-notice">{errors.form}</p>}
       <div>
         <Button type="submit" small disabled={busy}>
           {busy ? 'Salvando…' : 'Alterar senha'}
@@ -294,8 +282,7 @@ function DeleteAccount({ notify }: { notify: Notify }) {
             required
             onChange={setConfirmation}
           />
-          {errors.form && <p className="notice field-notice">{errors.form}</p>}
-          <div className="delete-form-actions">
+              <div className="delete-form-actions">
             <Button variant="quiet" small onClick={close} disabled={busy}>
               Cancelar
             </Button>

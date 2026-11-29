@@ -60,7 +60,6 @@ export function Field({
         data-field={dataField ?? id}
         required={required}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
         aria-autocomplete={ariaAutocomplete}
         aria-controls={ariaControls}
         aria-expanded={ariaExpanded}
@@ -68,11 +67,6 @@ export function Field({
         onBlur={onBlur}
         onChange={(event) => onChange(event.target.value)}
       />
-      {error && (
-        <span className="notice field-notice" id={`${id}-error`} role="alert">
-          {error}
-        </span>
-      )}
     </label>
   )
 }

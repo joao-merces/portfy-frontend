@@ -1,7 +1,8 @@
-import { animate } from 'animejs'
-
 export function revealFieldError(field: string, root: ParentNode = document): void {
-  const target = root.querySelector<HTMLElement>(`[data-field="${field}"]`)
+  const target = Array.from(root.querySelectorAll<HTMLElement>(`[data-field="${field}"]`))
+    .reverse()
+    .find((item) => item.getClientRects().length > 0)
+
   if (!target) return
 
   target.focus({ preventScroll: true })
@@ -10,9 +11,14 @@ export function revealFieldError(field: string, root: ParentNode = document): vo
     return
   }
 
-  animate(target, {
-    translateX: [0, -7, 6, -4, 3, 0],
-    duration: 420,
-    ease: 'inOutQuad',
-  })
+  const shakeTarget =
+    target.closest('form')?.querySelector<HTMLElement>('button[type="submit"]') ?? target
+
+  shakeTarget.classList.remove('field-shake')
+  void shakeTarget.offsetWidth
+  shakeTarget.classList.add('field-shake')
+  window.clearTimeout(Number(shakeTarget.dataset.shakeTimer ?? 0))
+  shakeTarget.dataset.shakeTimer = String(
+    window.setTimeout(() => shakeTarget.classList.remove('field-shake'), 500),
+  )
 }

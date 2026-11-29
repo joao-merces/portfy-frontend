@@ -1,30 +1,40 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { ApiError, api, setToken } from '../lib/api'
+import { api, setToken } from '../lib/api'
+import { showFormError } from '../lib/formFeedback'
 import { navigate } from '../lib/router'
-import { Button, Field, Logo } from '../components/ui'
-
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : 'Não foi possível entrar. Tente novamente.'
-}
+import { Button, Field, Logo, Toast, useToast } from '../components/ui'
 
 export function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const { toast, showToast, dismissToast } = useToast()
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
-    setError('')
+    setErrors({})
+
+    const feedback = { notify: showToast, setErrors }
+    if (!email.trim()) {
+      showFormError(new Error('Informe o e-mail.'), feedback, 'email')
+      setBusy(false)
+      return
+    }
+    if (!password) {
+      showFormError(new Error('Informe a senha.'), feedback, 'password')
+      setBusy(false)
+      return
+    }
 
     try {
       const response = await api.login({ email, password })
       setToken(response.token)
       navigate('/dashboard')
     } catch (cause) {
-      setError(errorMessage(cause))
+      showFormError(cause, { notify: showToast, setErrors })
       setBusy(false)
     }
   }
@@ -38,14 +48,16 @@ export function Login() {
           <p className="auth-text">Use o e-mail e a senha da sua conta Portfy.</p>
         </div>
 
-        <form className="form" onSubmit={handleSubmit}>
+        <form className="form" noValidate onSubmit={handleSubmit}>
           <Field
             id="login-email"
             label="E-mail"
             type="email"
+            dataField="email"
             value={email}
             placeholder="voce@exemplo.com"
             autoComplete="email"
+            error={errors.email}
             required
             onChange={setEmail}
           />
@@ -53,16 +65,13 @@ export function Login() {
             id="login-password"
             label="Senha"
             type="password"
+            dataField="password"
             value={password}
             autoComplete="current-password"
+            error={errors.password}
             required
             onChange={setPassword}
           />
-          {error && (
-            <p className="notice" role="alert">
-              {error}
-            </p>
-          )}
           <div className="form-actions">
             <Button type="submit" block disabled={busy}>
               {busy ? 'Entrando…' : 'Entrar'}
@@ -76,6 +85,7 @@ export function Login() {
         <a className="auth-back" href="#/">
           Voltar ao início
         </a>
+        <Toast toast={toast} onDismiss={dismissToast} />
       </div>
     </div>
   )

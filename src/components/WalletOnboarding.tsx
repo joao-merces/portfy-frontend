@@ -66,7 +66,7 @@ export function WalletOnboarding({ onCreated, onError }: WalletOnboardingProps) 
           </div>
         </div>
 
-        <form className="wallet-onboarding-form" onSubmit={handleSubmit}>
+        <form className="wallet-onboarding-form" noValidate onSubmit={handleSubmit}>
           <Field
             id="onboarding-wallet-name"
             label="Nome da carteira"

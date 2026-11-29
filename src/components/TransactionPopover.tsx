@@ -4,6 +4,7 @@ import { api, listB3Tickers } from '../lib/api'
 import { searchCatalogAssets } from '../lib/assetCatalog'
 import type { CatalogGroup } from '../lib/assetCatalog'
 import { describeError } from '../lib/errors'
+import { showFormError, type FormNotify } from '../lib/formFeedback'
 import {
   formatAssetName,
   formatQuantity,
@@ -11,8 +12,8 @@ import {
   parseDecimalInput,
   toMaskedDecimal,
 } from '../lib/format'
-import { ASSET_TYPE_LABELS, ASSET_TYPE_ORDER, isUsdAsset } from '../types'
-import type { Position, TickerSuggestion } from '../types'
+import { ASSET_TYPE_LABELS, ASSET_TYPE_ORDER, INDEXERS, isFixedIncome, isUsdAsset } from '../types'
+import type { Indexer, Position, TickerSuggestion } from '../types'
 import { Button, Field, Icon, Popover, SelectField } from './ui'
 
 interface TransactionPopoverProps {
@@ -20,6 +21,7 @@ interface TransactionPopoverProps {
   positions: Position[]
   onCreated: () => void
   onError: (cause: unknown) => void
+  notify: FormNotify
 }
 
 interface TransactionDraft {
@@ -29,7 +31,12 @@ interface TransactionDraft {
   transactionType: string
   quantity: string
   price: string
+  investedAmount: string
   transactionDate: string
+  indexer: Indexer
+  indexerRate: string
+  maturityDate: string
+  noMaturity: boolean
 }
 
 type TickerGroup = 'BRAZILIAN' | CatalogGroup
@@ -55,6 +62,36 @@ function isCryptoAsset(assetType: string): boolean {
 
 function parseDecimal(value: string): number {
   return parseDecimalInput(value)
+}
+
+function maskSignedDecimalInput(value: string, decimals: number): string {
+  const negative = value.trim().startsWith('-')
+  const masked = maskDecimalInput(value, decimals)
+  return negative && masked ? `-${masked}` : masked
+}
+
+function validateFixedIncome(draft: TransactionDraft): Error | null {
+  if (!isFixedIncome(draft.assetType)) return null
+  if (!INDEXERS.includes(draft.indexer)) return new Error('Invalid indexer')
+
+  const rate = parseDecimal(draft.indexerRate)
+  if (!Number.isFinite(rate)) return new Error('Indexer rate is required')
+  if (draft.indexer === 'CDI' && (rate <= 0 || rate > 1000)) {
+    return new Error('CDI percentage must be between 0 and 1000')
+  }
+  if (draft.indexer === 'IPCA' && (rate <= -100 || rate > 1000)) {
+    return new Error('IPCA spread must be between -100 and 1000')
+  }
+
+  if (draft.noMaturity) {
+    return draft.maturityDate ? new Error('Maturity date cannot be used with no maturity') : null
+  }
+  if (!draft.maturityDate) return new Error('Maturity date is required')
+  if (draft.maturityDate <= draft.transactionDate) {
+    return new Error('Maturity date must be after transaction date')
+  }
+
+  return null
 }
 
 /** Ajusta a quantidade já digitada ao formato da nova classe de ativo. */
@@ -99,14 +136,20 @@ function validateTransaction(
     return new Error('Invalid transaction type')
   }
 
-  const parsedQuantity = parseDecimal(draft.quantity)
+  const parsedQuantity = isFixedIncome(draft.assetType) ? 1 : parseDecimal(draft.quantity)
   if (!Number.isFinite(parsedQuantity) || parsedQuantity <= 0) {
     return new Error('Quantity must be greater than zero')
   }
 
-  const parsedPrice = parseDecimal(draft.price)
+  const parsedPrice = isFixedIncome(draft.assetType)
+    ? parseDecimal(draft.investedAmount)
+    : parseDecimal(draft.price)
   if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-    return new Error('Price must be greater than zero')
+    return new Error(
+      isFixedIncome(draft.assetType)
+        ? 'Invested amount must be greater than zero'
+        : 'Price must be greater than zero',
+    )
   }
 
   const parsedDate = new Date(`${draft.transactionDate}T00:00:00`)
@@ -116,6 +159,9 @@ function validateTransaction(
   if (draft.transactionDate > maxDate) {
     return new Error('Transaction date cannot be in the future')
   }
+
+  const fixedIncomeError = validateFixedIncome(draft)
+  if (fixedIncomeError) return fixedIncomeError
 
   if (draft.transactionType === 'SELL') {
     const position = positions.find(
@@ -134,14 +180,20 @@ export function TransactionPopover({
   positions,
   onCreated,
   onError,
+  notify,
 }: TransactionPopoverProps) {
   const [assetName, setAssetName] = useState('')
   const [assetType, setAssetType] = useState('BRAZILIAN_STOCK')
   const [transactionType, setTransactionType] = useState('BUY')
   const [quantity, setQuantity] = useState('')
   const [price, setPrice] = useState('')
+  const [investedAmount, setInvestedAmount] = useState('')
   const [today] = useState(todayValue)
   const [transactionDate, setTransactionDate] = useState(today)
+  const [indexer, setIndexer] = useState<Indexer>('CDI')
+  const [indexerRate, setIndexerRate] = useState('100,00')
+  const [maturityDate, setMaturityDate] = useState('')
+  const [noMaturity, setNoMaturity] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [suggestions, setSuggestions] = useState<TickerSuggestion[]>([])
@@ -157,18 +209,137 @@ export function TransactionPopover({
   const isSell = transactionType === 'SELL'
   const isUsd = isUsdAsset(assetType)
   const isCrypto = isCryptoAsset(assetType)
+  const isFixed = isFixedIncome(assetType)
   const group = tickerGroup(assetType)
   const tickerQuery = assetName.trim()
   const shouldLookupTickers = group !== null && tickerQuery.length >= 2 && tickerQuery !== selectedTicker
   const visibleSuggestions = shouldLookupTickers && suggestionsOpen ? suggestions : []
-  const assetPlaceholder =
-    group === 'US'
+  const assetPlaceholder = isFixed
+    ? 'Ex.: CDB Banco 2028'
+    : group === 'US'
       ? 'Ex.: AAPL ou Apple'
       : group === 'CRYPTO'
         ? 'Ex.: BTC ou Bitcoin'
         : 'Ex.: PETR4 ou Petrobras'
   const available = positions.find(
     (item) => formatAssetName(item.asset_name) === assetName.trim(),
+  )
+  const operationField = (
+    <div className="field">
+      <span className="field-label">Operação</span>
+      <div
+        className="operation-switch"
+        role="group"
+        aria-label="Operação"
+        tabIndex={-1}
+        data-field="transactionType"
+        aria-describedby={errors.transactionType ? 'transaction-type-error' : undefined}
+      >
+        <button
+          type="button"
+          className="operation-option"
+          data-active={!isSell || undefined}
+          aria-pressed={!isSell}
+          onClick={() => setTransactionType('BUY')}
+        >
+          <Icon name="buy" />
+          Compra
+        </button>
+        <button
+          type="button"
+          className="operation-option"
+          data-active={isSell || undefined}
+          aria-pressed={isSell}
+          onClick={() => setTransactionType('SELL')}
+        >
+          <Icon name="sell" />
+          Venda
+        </button>
+      </div>
+    </div>
+  )
+  const sellHint = isSell ? (
+    <p className={`field-hint${available ? '' : ' field-hint--warning'}`}>
+      {available
+        ? `Disponível: ${formatQuantity(available.quantity)} unidades.`
+        : 'Sem posição aberta para este ativo.'}
+    </p>
+  ) : null
+  const transactionDateField = (
+    <Field
+      id="transaction-date"
+      label="Data"
+      type="date"
+      max={today}
+      dataField="transactionDate"
+      value={transactionDate}
+      error={errors.transactionDate}
+      required
+      onChange={setTransactionDate}
+    />
+  )
+  const assetNameField = (
+    <div className="autocomplete">
+      <Field
+        id="asset-name"
+        label={isFixed ? 'Nome do título' : 'Ativo'}
+        dataField="assetName"
+        value={assetName}
+        placeholder={assetPlaceholder}
+        autoComplete="off"
+        error={errors.assetName}
+        required
+        ariaAutocomplete={group ? 'list' : undefined}
+        ariaControls={group ? 'asset-suggestions' : undefined}
+        ariaExpanded={visibleSuggestions.length > 0}
+        onKeyDown={handleAssetKeyDown}
+        onBlur={() => setSuggestionsOpen(false)}
+        onChange={(value) => {
+          setAssetName(formatAssetName(value))
+          setSelectedTicker('')
+          setSuggestions([])
+          setSuggestionIndex(0)
+          setSuggestionsOpen(true)
+        }}
+      />
+      {visibleSuggestions.length > 0 && (
+        <ul className="autocomplete-list" id="asset-suggestions" role="listbox">
+          {visibleSuggestions.map((item, index) => (
+            <li key={item.symbol}>
+              <button
+                type="button"
+                className="autocomplete-option"
+                role="option"
+                aria-selected={index === suggestionIndex}
+                data-active={index === suggestionIndex || undefined}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => chooseSuggestion(item)}
+              >
+                <span className="autocomplete-symbol">{formatAssetName(item.symbol)}</span>
+                <span className="autocomplete-name">{formatAssetName(item.name)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+  const assetTypeField = (
+    <SelectField
+      id="asset-type"
+      label="Classe do ativo"
+      dataField="assetType"
+      value={assetType}
+      options={assetOptions}
+      error={errors.assetType}
+      onChange={(value) => {
+        changeAssetType(value)
+        setSelectedTicker('')
+        setSuggestions([])
+        setSuggestionIndex(0)
+        setSuggestionsOpen(false)
+      }}
+    />
   )
 
   useEffect(() => {
@@ -208,6 +379,13 @@ export function TransactionPopover({
   function changeAssetType(nextType: string) {
     setQuantity((current) => convertQuantity(current, assetType, nextType))
     setAssetType(nextType)
+    if (isFixedIncome(nextType) && !isFixed) {
+      setInvestedAmount(price ? maskDecimalInput(price, 2) : '')
+      setIndexer('CDI')
+      setIndexerRate('100,00')
+      setMaturityDate('')
+      setNoMaturity(false)
+    }
   }
 
   function chooseSuggestion(item: TickerSuggestion) {
@@ -247,6 +425,13 @@ export function TransactionPopover({
 
   async function handleCreate(event: FormEvent<HTMLFormElement>, close: () => void) {
     event.preventDefault()
+    setErrors({})
+
+    const feedback = {
+      notify,
+      setErrors: (next: Record<string, string>) =>
+        setErrors((current) => ({ ...current, ...next })),
+    }
 
     const validationError = validateTransaction(
       {
@@ -256,16 +441,19 @@ export function TransactionPopover({
         transactionType,
         quantity,
         price,
+        investedAmount,
         transactionDate,
+        indexer,
+        indexerRate,
+        maturityDate,
+        noMaturity,
       },
       positions,
       today,
     )
 
     if (validationError) {
-      const detail = describeError(validationError)
-      setErrors(detail.toastOnly ? {} : { [detail.field ?? 'form']: detail.message })
-      onError(validationError)
+      showFormError(validationError, feedback)
       return
     }
 
@@ -278,9 +466,21 @@ export function TransactionPopover({
         asset_name: assetName.trim(),
         asset_type: assetType,
         transaction_type: transactionType,
-        quantity: parseDecimal(quantity),
-        price: parseDecimal(price),
+        quantity: isFixed ? 1 : parseDecimal(quantity),
+        price: isFixed ? parseDecimal(investedAmount) : parseDecimal(price),
         transaction_date: new Date(`${transactionDate}T00:00:00`).toISOString(),
+        ...(isFixed
+          ? {
+              indexer,
+              indexer_rate: parseDecimal(indexerRate),
+              ...(noMaturity
+                ? { no_maturity: true }
+                : {
+                    no_maturity: false,
+                    maturity_date: new Date(`${maturityDate}T00:00:00`).toISOString(),
+                  }),
+            }
+          : {}),
       })
 
       setAssetName('')
@@ -290,17 +490,20 @@ export function TransactionPopover({
       setSuggestionsOpen(false)
       setQuantity('')
       setPrice('')
+      setInvestedAmount('')
       setTransactionDate(today)
+      setIndexer('CDI')
+      setIndexerRate('100,00')
+      setMaturityDate('')
+      setNoMaturity(false)
       onCreated()
       close()
     } catch (cause) {
-      const detail = describeError(cause)
-      if (detail.toastOnly) {
-        setErrors({})
-      } else {
-        setErrors((current) => ({ ...current, [detail.field ?? 'form']: detail.message }))
+      if (describeError(cause).status === 401) {
+        onError(cause)
+        return
       }
-      onError(cause)
+      showFormError(cause, feedback)
     } finally {
       setBusy(false)
     }
@@ -309,6 +512,7 @@ export function TransactionPopover({
   return (
     <Popover
       className="button"
+      panelClassName={isFixed ? 'popover-panel--fixed' : ''}
       panelLabel="Adicionar movimentação"
       disabled={!walletId}
       label={
@@ -319,171 +523,180 @@ export function TransactionPopover({
       }
     >
       {(close) => (
-        <form className="transaction-form" onSubmit={(event) => void handleCreate(event, close)}>
+        <form
+          className={`transaction-form${isFixed ? ' transaction-form--fixed' : ''}`}
+          noValidate
+          onSubmit={(event) => void handleCreate(event, close)}
+        >
           <p className="popover-title">Nova movimentação</p>
-          <div className="autocomplete">
-            <Field
-              id="asset-name"
-              label="Ativo"
-              dataField="assetName"
-              value={assetName}
-              placeholder={assetPlaceholder}
-              autoComplete="off"
-              error={errors.assetName}
-              required
-              ariaAutocomplete={group ? 'list' : undefined}
-              ariaControls={group ? 'asset-suggestions' : undefined}
-              ariaExpanded={visibleSuggestions.length > 0}
-              onKeyDown={handleAssetKeyDown}
-              onBlur={() => setSuggestionsOpen(false)}
-              onChange={(value) => {
-                setAssetName(formatAssetName(value))
-                setSelectedTicker('')
-                setSuggestions([])
-                setSuggestionIndex(0)
-                setSuggestionsOpen(true)
-              }}
-            />
-            {visibleSuggestions.length > 0 && (
-              <ul className="autocomplete-list" id="asset-suggestions" role="listbox">
-                {visibleSuggestions.map((item, index) => (
-                  <li key={item.symbol}>
-                    <button
-                      type="button"
-                      className="autocomplete-option"
-                      role="option"
-                      aria-selected={index === suggestionIndex}
-                      data-active={index === suggestionIndex || undefined}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => chooseSuggestion(item)}
-                    >
-                      <span className="autocomplete-symbol">{formatAssetName(item.symbol)}</span>
-                      <span className="autocomplete-name">{formatAssetName(item.name)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <SelectField
-            id="asset-type"
-            label="Classe do ativo"
-            dataField="assetType"
-            value={assetType}
-            options={assetOptions}
-            error={errors.assetType}
-            onChange={(value) => {
-              changeAssetType(value)
-              setSelectedTicker('')
-              setSuggestions([])
-              setSuggestionIndex(0)
-              setSuggestionsOpen(false)
-            }}
-          />
-          <div className="field">
-            <span className="field-label">Operação</span>
-            <div
-              className="operation-switch"
-              role="group"
-              aria-label="Operação"
-              tabIndex={-1}
-              data-field="transactionType"
-              aria-describedby={errors.transactionType ? 'transaction-type-error' : undefined}
-            >
-              <button
-                type="button"
-                className="operation-option"
-                data-active={!isSell || undefined}
-                aria-pressed={!isSell}
-                onClick={() => setTransactionType('BUY')}
-              >
-                <Icon name="buy" />
-                Compra
-              </button>
-              <button
-                type="button"
-                className="operation-option"
-                data-active={isSell || undefined}
-                aria-pressed={isSell}
-                onClick={() => setTransactionType('SELL')}
-              >
-                <Icon name="sell" />
-                Venda
-              </button>
+          {isFixed ? (
+            <div className="form-pair form-pair--fixed">
+              {assetNameField}
+              {assetTypeField}
             </div>
-            {errors.transactionType && (
-              <span className="notice field-notice" id="transaction-type-error" role="alert">
-                {errors.transactionType}
-              </span>
-            )}
-          </div>
-          {isSell && (
-            <p className={`field-hint${available ? '' : ' field-hint--warning'}`}>
-              {available
-                ? `Disponível: ${formatQuantity(available.quantity)} unidades.`
-                : 'Sem posição aberta para este ativo.'}
-            </p>
+          ) : (
+            <>
+              {assetNameField}
+              {assetTypeField}
+            </>
           )}
-          <div className="form-pair">
-            {isCrypto ? (
+          {isFixed && (
+            <div className="fixed-grid">
+              <SelectField
+                id="indexer"
+                label="Indexador"
+                dataField="indexer"
+                value={indexer}
+                options={INDEXERS.map((value) => ({ value, label: value }))}
+                error={errors.indexer}
+                onChange={(value) => {
+                  setIndexer(value as Indexer)
+                  setIndexerRate(value === 'CDI' ? '100,00' : '6,00')
+                }}
+              />
               <Field
-                id="quantity"
-                label="Quantidade"
+                id="indexer-rate"
+                label={indexer === 'CDI' ? 'Percentual do CDI (%)' : 'Spread IPCA (p.p.)'}
                 inputMode="numeric"
                 autoComplete="off"
-                dataField="quantity"
-                value={quantity}
-                placeholder="0,00000000"
-                error={errors.quantity}
+                dataField="indexerRate"
+                value={indexerRate}
+                placeholder={indexer === 'CDI' ? '100,00' : '6,00'}
+                error={errors.indexerRate}
                 required
-                onChange={(value) => setQuantity(maskDecimalInput(value, CRYPTO_QUANTITY_DECIMALS))}
+                onChange={(value) => setIndexerRate(maskSignedDecimalInput(value, 2))}
               />
-            ) : (
-              <Field
-                id="quantity"
-                label="Quantidade"
-                type="number"
-                inputMode="decimal"
-                min={0}
-                step="any"
-                dataField="quantity"
-                value={quantity}
-                placeholder="0"
-                error={errors.quantity}
-                required
-                onChange={setQuantity}
-              />
-            )}
-            <Field
-              id="price"
-              label={isUsd ? 'Preço unitário (USD)' : 'Preço unitário (R$)'}
-              inputMode="numeric"
-              autoComplete="off"
-              dataField="price"
-              value={price}
-              placeholder="0,00"
-              error={errors.price}
-              required
-              onChange={(value) => setPrice(maskDecimalInput(value, PRICE_DECIMALS))}
-            />
-          </div>
-          {isUsd && (
-            <p className="field-hint">
-              Preço em dólar. Conversão para real usa a cotação do dia da compra.
-            </p>
+              <div className="field">
+                <span className="field-label">Vencimento</span>
+                <div
+                  className="operation-switch"
+                  role="group"
+                  aria-label="Vencimento"
+                  tabIndex={-1}
+                  data-field="maturityMode"
+                  aria-describedby={errors.maturityDate ? 'maturity-date-error' : undefined}
+                >
+                  <button
+                    type="button"
+                    className="operation-option"
+                    data-active={!noMaturity || undefined}
+                    aria-pressed={!noMaturity}
+                    onClick={() => setNoMaturity(false)}
+                  >
+                    Com vencimento
+                  </button>
+                  <button
+                    type="button"
+                    className="operation-option"
+                    data-active={noMaturity || undefined}
+                    aria-pressed={noMaturity}
+                    onClick={() => {
+                      setNoMaturity(true)
+                      setMaturityDate('')
+                      setErrors((current) => ({ ...current, maturityDate: '' }))
+                    }}
+                  >
+                    Não vence
+                  </button>
+                </div>
+              </div>
+              {noMaturity ? (
+                <span aria-hidden="true" />
+              ) : (
+                <Field
+                  id="maturity-date"
+                  label="Data de vencimento"
+                  type="date"
+                  min={transactionDate}
+                  dataField="maturityDate"
+                  value={maturityDate}
+                  error={errors.maturityDate}
+                  required
+                  onChange={setMaturityDate}
+                />
+              )}
+              <p className="field-hint">
+                {indexer === 'CDI'
+                  ? 'Ex.: 110% do CDI. Rentabilidade usa a taxa diária do Banco Central.'
+                  : 'Ex.: IPCA + 6 p.p. Rentabilidade usa o IPCA mensal do Banco Central.'}
+              </p>
+            </div>
           )}
-          <Field
-            id="transaction-date"
-            label="Data"
-            type="date"
-            max={today}
-            dataField="transactionDate"
-            value={transactionDate}
-            error={errors.transactionDate}
-            required
-            onChange={setTransactionDate}
-          />
-          {errors.form && <p className="notice field-notice">{errors.form}</p>}
+          {isFixed ? (
+            <>
+              {sellHint}
+              <div className="form-pair form-pair--fixed">
+                {operationField}
+                {transactionDateField}
+              </div>
+              <Field
+                id="invested-amount"
+                label={isSell ? 'Valor resgatado (R$)' : 'Valor investido (R$)'}
+                inputMode="numeric"
+                autoComplete="off"
+                dataField="investedAmount"
+                value={investedAmount}
+                placeholder="0,00"
+                error={errors.investedAmount}
+                required
+                onChange={(value) => setInvestedAmount(maskDecimalInput(value, PRICE_DECIMALS))}
+              />
+            </>
+          ) : (
+            <>
+              {operationField}
+              {sellHint}
+              <div className="form-pair">
+                {isCrypto ? (
+                  <Field
+                    id="quantity"
+                    label="Quantidade"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    dataField="quantity"
+                    value={quantity}
+                    placeholder="0,00000000"
+                    error={errors.quantity}
+                    required
+                    onChange={(value) => setQuantity(maskDecimalInput(value, CRYPTO_QUANTITY_DECIMALS))}
+                  />
+                ) : (
+                  <Field
+                    id="quantity"
+                    label="Quantidade"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step="any"
+                    dataField="quantity"
+                    value={quantity}
+                    placeholder="0"
+                    error={errors.quantity}
+                    required
+                    onChange={setQuantity}
+                  />
+                )}
+                <Field
+                  id="price"
+                  label={isUsd ? 'Preço unitário (USD)' : 'Preço unitário (R$)'}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  dataField="price"
+                  value={price}
+                  placeholder="0,00"
+                  error={errors.price}
+                  required
+                  onChange={(value) => setPrice(maskDecimalInput(value, PRICE_DECIMALS))}
+                />
+              </div>
+              {isUsd && (
+                <p className="field-hint">
+                  Preço em dólar. Conversão para real usa a cotação do dia da compra.
+                </p>
+              )}
+              {transactionDateField}
+            </>
+          )}
           <Button type="submit" block small disabled={busy}>
             {busy ? 'Registrando…' : 'Registrar movimentação'}
           </Button>

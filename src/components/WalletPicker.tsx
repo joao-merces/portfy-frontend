@@ -105,7 +105,11 @@ export function WalletPicker({
           </button>
 
           {creating && (
-            <form className="popover-form" onSubmit={(event) => void handleCreate(event, close)}>
+            <form
+              className="popover-form"
+              noValidate
+              onSubmit={(event) => void handleCreate(event, close)}
+            >
               <Field
                 id="wallet-name"
                 label="Nome da carteira"
