@@ -3,7 +3,7 @@ import { animate, createScope, svg, stagger } from 'animejs'
 import { ChartTooltip } from './ChartTooltip'
 import { ChartGridLines, ChartYAxis } from './ChartAxes'
 import { EvolutionTimes } from './EvolutionTimes'
-import { niceScale } from './chartScale'
+import { niceScale, slotCenter } from './chartScale'
 import { hitAreas } from './hitAreas'
 import { formatDate, formatMoney } from '../../lib/format'
 import type { MarketEvolutionPoint } from '../../lib/market'
@@ -19,23 +19,14 @@ export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
   const [hovered, setHovered] = useState<number | null>(null)
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  const times = points.map((point) => point.date.getTime())
-  const minTime = Math.min(...times)
-  const maxTime = Math.max(...times)
   const maxValue = Math.max(
     ...points.flatMap((point) => [point.invested, point.value]),
     1,
   )
 
-  const xFor = (index: number, point: MarketEvolutionPoint): number => {
-    if (maxTime === minTime) {
-      return (index / Math.max(points.length - 1, 1)) * WIDTH
-    }
-    return ((point.date.getTime() - minTime) / (maxTime - minTime)) * WIDTH
-  }
+  const xFor = (index: number): number => slotCenter(index, points.length, WIDTH)
 
-  const xPercentFor = (index: number, point: MarketEvolutionPoint): number =>
-    (xFor(index, point) / WIDTH) * 100
+  const xPercentFor = (index: number): number => (xFor(index) / WIDTH) * 100
 
   const scale = niceScale(maxValue)
   const yFor = (value: number): number => BOTTOM - (value / scale.max) * (BOTTOM - TOP)
@@ -43,23 +34,23 @@ export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
   const investedLine = points
     .map(
       (point, index) =>
-        `${index === 0 ? 'M' : 'L'}${xFor(index, point).toFixed(1)} ${yFor(point.invested).toFixed(1)}`,
+        `${index === 0 ? 'M' : 'L'}${xFor(index).toFixed(1)} ${yFor(point.invested).toFixed(1)}`,
     )
     .join(' ')
 
   const marketLine = points
     .map(
       (point, index) =>
-        `${index === 0 ? 'M' : 'L'}${xFor(index, point).toFixed(1)} ${yFor(point.value).toFixed(1)}`,
+        `${index === 0 ? 'M' : 'L'}${xFor(index).toFixed(1)} ${yFor(point.value).toFixed(1)}`,
     )
     .join(' ')
 
   const hasLine = points.length > 1
 
-  const firstX = points.length > 0 ? xFor(0, points[0]).toFixed(1) : '0'
-  const lastX = points.length > 0 ? xFor(points.length - 1, points[points.length - 1]).toFixed(1) : '0'
+  const firstX = points.length > 0 ? xFor(0).toFixed(1) : '0'
+  const lastX = points.length > 0 ? xFor(points.length - 1).toFixed(1) : '0'
   const investedReverse = points
-    .map((point, index) => `L${xFor(index, point).toFixed(1)} ${yFor(point.invested).toFixed(1)}`)
+    .map((point, index) => `L${xFor(index).toFixed(1)} ${yFor(point.invested).toFixed(1)}`)
     .reverse()
     .join(' ')
 
@@ -71,7 +62,7 @@ export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
   const aboveInvested = `${investedLine} L${lastX} 0 L${firstX} 0 Z`
   const belowInvested = `${investedLine} L${lastX} ${HEIGHT} L${firstX} ${HEIGHT} Z`
   const clipId = useId().replace(/:/g, '')
-  const hits = hitAreas(points.map((point, index) => xFor(index, point)), WIDTH)
+  const hits = hitAreas(points.map((_, index) => xFor(index)), WIDTH)
 
   const first = points[0]
   const last = points[points.length - 1]
@@ -84,7 +75,7 @@ export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
   const activeIndex = hovered
   const tooltipLeft =
     active && activeIndex !== null
-      ? Math.min(88, Math.max(12, (xFor(activeIndex, active) / WIDTH) * 100))
+      ? Math.min(88, Math.max(12, (xFor(activeIndex) / WIDTH) * 100))
       : 0
   const tooltipTop =
     active
@@ -188,14 +179,14 @@ export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
             <g key={`${point.date.getTime()}-${index}`}>
               <circle
                 className="chart-dot evolution-dot evolution-invested-dot"
-                cx={xFor(index, point)}
+                cx={xFor(index)}
                 cy={yFor(point.invested)}
                 r="3.5"
                 style={reduced ? undefined : { opacity: 0 }}
               />
               <circle
                 className="chart-dot evolution-market-dot"
-                cx={xFor(index, point)}
+                cx={xFor(index)}
                 cy={yFor(point.value)}
                 r="3.5"
                 style={reduced ? undefined : { opacity: 0 }}
@@ -235,7 +226,7 @@ export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
           />
         )}
         </div>
-        <EvolutionTimes points={points} xPercentFor={xPercentFor} />
+        <EvolutionTimes points={points} xPercentFor={xPercentFor} allowRotated />
       </div>
     </>
   )

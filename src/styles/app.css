@@ -814,6 +814,16 @@ html[data-ui='cards'] .content--overview .empty {
   transform: translateX(-100%);
 }
 
+.chart-times--rotated {
+  min-height: 2.75rem;
+}
+
+/* Gira em torno do canto superior direito: o fim do texto fica sob o ponto. */
+.chart-time--rotated {
+  transform: translateX(-100%) rotate(-45deg);
+  transform-origin: top right;
+}
+
 .chart-caption {
   margin-top: var(--space-3);
   color: var(--muted);

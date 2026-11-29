@@ -5,6 +5,12 @@ function niceStep(raw: number): number {
   return nice * exponent
 }
 
+/** Centro da faixa `index` quando o eixo X é dividido em `count` faixas iguais. */
+export function slotCenter(index: number, count: number, width: number): number {
+  const slot = width / Math.max(count, 1)
+  return slot * index + slot / 2
+}
+
 /** Escala de 0 até um teto "redondo", com `segments` divisões aproximadas. */
 export function niceScale(maxValue: number, segments = 4): { max: number; ticks: number[] } {
   const safeMax = maxValue > 0 && Number.isFinite(maxValue) ? maxValue : 1

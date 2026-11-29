@@ -3,7 +3,7 @@ import { animate, createScope, stagger } from 'animejs'
 import { ChartTooltip } from './ChartTooltip'
 import { ChartGridLines, ChartYAxis } from './ChartAxes'
 import { EvolutionTimes } from './EvolutionTimes'
-import { niceScale } from './chartScale'
+import { niceScale, slotCenter } from './chartScale'
 import { formatDate, formatMoney } from '../../lib/format'
 import type { MarketEvolutionPoint } from '../../lib/market'
 
@@ -26,7 +26,7 @@ export function EvolutionBarChart({ points }: { points: MarketEvolutionPoint[] }
   const barWidth = Math.min(slot * 0.62, 56)
   const scale = niceScale(maxValue)
   const yFor = (value: number): number => BOTTOM - (value / scale.max) * (BOTTOM - TOP)
-  const xPercentFor = (index: number): number => ((slot * index + slot / 2) / WIDTH) * 100
+  const xPercentFor = (index: number): number => (slotCenter(index, points.length, WIDTH) / WIDTH) * 100
 
   const first = points[0]
   const last = points[points.length - 1]
@@ -39,7 +39,7 @@ export function EvolutionBarChart({ points }: { points: MarketEvolutionPoint[] }
   const activeIndex = hovered
   const tooltipLeft =
     active && activeIndex !== null
-      ? Math.min(88, Math.max(12, ((slot * activeIndex + slot / 2) / WIDTH) * 100))
+      ? Math.min(88, Math.max(12, (slotCenter(activeIndex, points.length, WIDTH) / WIDTH) * 100))
       : 0
   const tooltipTop =
     active
@@ -140,7 +140,7 @@ export function EvolutionBarChart({ points }: { points: MarketEvolutionPoint[] }
           />
         )}
         </div>
-        <EvolutionTimes points={points} xPercentFor={xPercentFor} />
+        <EvolutionTimes points={points} xPercentFor={xPercentFor} allowRotated />
       </div>
     </>
   )
