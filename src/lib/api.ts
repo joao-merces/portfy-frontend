@@ -146,6 +146,18 @@ export const api = {
     })
   },
 
+  setDefaultWallet(walletId: string): Promise<Wallet> {
+    return request<Wallet>(`/wallets/${encodeURIComponent(walletId)}/default`, {
+      method: 'PATCH',
+    })
+  },
+
+  deleteWallet(walletId: string): Promise<void> {
+    return request<void>(`/wallets/${encodeURIComponent(walletId)}`, {
+      method: 'DELETE',
+    })
+  },
+
   createTransaction(input: CreateTransactionInput): Promise<Transaction> {
     return request<Transaction>('/transactions', {
       method: 'POST',

@@ -18,7 +18,7 @@ import { Assets } from './Assets'
 import { DataTransfer } from './DataTransfer'
 import { Dividends } from './Dividends'
 import { Movements } from './Movements'
-import { Overview } from './Overview'
+import { Overview, OverviewSkeleton } from './Overview'
 
 const PAGE_COPY: Record<Tab, { title: string; subtitle: string }> = {
   overview: {
@@ -77,7 +77,10 @@ export function Dashboard({ tab }: { tab: Tab }) {
     api
       .listWallets(controller.signal)
       .then((nextWallets) => {
-        const nextWalletId = walletId || nextWallets[0]?.id || ''
+        const preferredId = walletId || nextWallets.find((wallet) => wallet.is_default)?.id || ''
+        const nextWalletId = nextWallets.some((wallet) => wallet.id === preferredId)
+          ? preferredId
+          : nextWallets.find((wallet) => wallet.is_default)?.id || nextWallets[0]?.id || ''
         return Promise.all([
           api.listPositions(nextWalletId || undefined, controller.signal),
           api.listTransactions(nextWalletId || undefined, controller.signal),
@@ -322,7 +325,12 @@ export function Dashboard({ tab }: { tab: Tab }) {
           </div>
         </div>
 
-        {status === 'loading' && <p className="loading">Carregando carteira…</p>}
+        {status === 'loading' &&
+          (tab === 'overview' ? (
+            <OverviewSkeleton />
+          ) : (
+            <p className="loading">Carregando carteira…</p>
+          ))}
         {status === 'error' && (
           <EmptyState title="Não foi possível carregar a carteira" text={error} />
         )}
@@ -339,7 +347,7 @@ export function Dashboard({ tab }: { tab: Tab }) {
                 now={now}
               />
             ) : (
-              <p className="loading">Carregando cotações…</p>
+              <OverviewSkeleton />
             )
           ) : tab === 'dividends' ? (
             <Dividends

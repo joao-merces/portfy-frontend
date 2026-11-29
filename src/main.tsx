@@ -4,9 +4,11 @@ import './styles/tokens.css'
 import './styles/base.css'
 import './styles/app.css'
 import { initTheme } from './lib/theme'
+import { initUiMode } from './lib/uiMode'
 import App from './App'
 
 initTheme()
+initUiMode()
 
 // O app usa rotas com hash (#/...). Um endereço como /configuracoes/conta,
 // digitado sem o "#", é convertido para a rota equivalente.

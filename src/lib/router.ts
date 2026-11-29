@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 export type Tab = 'overview' | 'dividends' | 'assets' | 'movements' | 'transfer'
-export type SettingsSection = 'account'
+export type SettingsSection = 'account' | 'personalization'
 export type Route =
   | { name: 'landing' }
   | { name: 'login' }
@@ -39,6 +39,9 @@ export function parseRoute(hash: string): Route {
   if (path === 'configuracoes' || path === 'configuracoes/conta') {
     return { name: 'settings', section: 'account' }
   }
+  if (path === 'configuracoes/personalizacao') {
+    return { name: 'settings', section: 'personalization' }
+  }
 
   return { name: 'landing' }
 }
@@ -52,5 +55,6 @@ export function tabHref(tab: Tab): string {
 }
 
 export function settingsHref(section: SettingsSection = 'account'): string {
-  return section === 'account' ? '#/configuracoes/conta' : '#/configuracoes'
+  if (section === 'personalization') return '#/configuracoes/personalizacao'
+  return '#/configuracoes/conta'
 }

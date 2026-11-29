@@ -8,12 +8,15 @@ import { describeError } from '../lib/errors'
 import { showFormError, type FormErrorFeedback } from '../lib/formFeedback'
 import { navigate, settingsHref } from '../lib/router'
 import type { SettingsSection } from '../lib/router'
-import type { User } from '../types'
+import { currentUiMode, setUiMode } from '../lib/uiMode'
+import type { UiMode } from '../lib/uiMode'
+import type { User, Wallet } from '../types'
 
 const DELETE_CONFIRMATION = 'CONFIRMAR'
 
 const SECTIONS: readonly { key: SettingsSection; label: string }[] = [
   { key: 'account', label: 'Conta pessoal' },
+  { key: 'personalization', label: 'Personalização' },
 ]
 
 type Notify = (message: string, tone?: ToastTone) => void
@@ -357,6 +360,223 @@ function AccountSettings({ notify }: { notify: Notify }) {
   )
 }
 
+const UI_MODES: readonly { value: UiMode; label: string; description: string }[] = [
+  { value: 'flat', label: 'Lisa', description: 'Visual anterior, com menos destaques.' },
+  { value: 'cards', label: 'Baseado em cartões', description: 'Painéis elevados e hierarquia clara.' },
+]
+
+function PersonalizationSettings({ notify }: { notify: Notify }) {
+  const [mode, setMode] = useState<UiMode>(currentUiMode)
+  const [wallets, setWallets] = useState<Wallet[]>([])
+  const [name, setName] = useState('')
+  const [errors, setErrors] = useState<FormErrors>({})
+  const [busy, setBusy] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState<Wallet | null>(null)
+  const form = useRef<HTMLFormElement>(null)
+  const feedback: FormFeedback = { setErrors, notify, root: form }
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    api
+      .listWallets(controller.signal)
+      .then(setWallets)
+      .catch((cause: unknown) => {
+        if (controller.signal.aborted) return
+        if (cause instanceof ApiError && cause.status === 401) {
+          clearToken()
+          navigate('/login')
+          return
+        }
+        setLoadError(describeError(cause).message)
+      })
+
+    return () => controller.abort()
+  }, [])
+
+  function chooseMode(next: UiMode) {
+    if (next === mode) return
+    setUiMode(next)
+    setMode(next)
+    notify('Interface atualizada.', 'success')
+  }
+
+  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const nextName = name.trim()
+
+    if (!nextName) {
+      showFieldError(feedback, 'Informe o nome da carteira.', 'walletName')
+      return
+    }
+    if (wallets.some((wallet) => wallet.name.toLowerCase() === nextName.toLowerCase())) {
+      showFieldError(feedback, 'Já existe uma carteira com este nome.', 'walletName')
+      return
+    }
+
+    setErrors({})
+    setBusy(true)
+    try {
+      const wallet = await api.createWallet({ name: nextName })
+      setWallets((current) => [...current, wallet])
+      setName('')
+      notify('Carteira criada.', 'success')
+    } catch (cause) {
+      handleFailure(cause, feedback)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleSetDefault(wallet: Wallet) {
+    setBusy(true)
+    try {
+      const updated = await api.setDefaultWallet(wallet.id)
+      setWallets((current) =>
+        current.map((item) => ({ ...item, is_default: item.id === updated.id })),
+      )
+      notify('Carteira padrão atualizada.', 'success')
+    } catch (cause) {
+      handleFailure(cause, feedback)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return
+    const target = deleteTarget
+
+    setBusy(true)
+    try {
+      await api.deleteWallet(target.id)
+      setWallets(await api.listWallets())
+      setDeleteTarget(null)
+      notify('Carteira excluída.', 'success')
+    } catch (cause) {
+      handleFailure(cause, feedback)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function closeDelete() {
+    if (busy) return
+    setDeleteTarget(null)
+  }
+
+  return (
+    <div className="settings-sections">
+      <SettingsRow
+        title="Modo da interface"
+        text="Escolha o visual da Visão geral. A preferência fica salva neste navegador."
+      >
+        <div className="ui-mode-options" role="radiogroup" aria-label="Modo da interface">
+          {UI_MODES.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={mode === option.value}
+              className={`ui-mode-option${mode === option.value ? ' ui-mode-option--active' : ''}`}
+              onClick={() => chooseMode(option.value)}
+            >
+              <strong>{option.label}</strong>
+              <span>{option.description}</span>
+            </button>
+          ))}
+        </div>
+      </SettingsRow>
+
+      <SettingsRow
+        title="Carteiras"
+        text="Defina a carteira exibida ao abrir o app, crie novas carteiras ou remova as que não usa."
+      >
+        {loadError ? (
+          <p className="notice">{loadError}</p>
+        ) : wallets.length === 0 ? (
+          <p className="panel-note">Nenhuma carteira encontrada.</p>
+        ) : (
+          <ul className="wallet-list">
+            {wallets.map((wallet) => (
+              <li className="wallet-item" key={wallet.id}>
+                <div className="wallet-item-info">
+                  <strong>{wallet.name}</strong>
+                  {wallet.is_default && <span className="wallet-badge">Padrão</span>}
+                </div>
+                <div className="wallet-item-actions">
+                  <Button
+                    small
+                    variant="quiet"
+                    disabled={wallet.is_default || busy}
+                    onClick={() => void handleSetDefault(wallet)}
+                  >
+                    Definir padrão
+                  </Button>
+                  <Button
+                    small
+                    className="button--danger"
+                    disabled={busy}
+                    onClick={() => setDeleteTarget(wallet)}
+                  >
+                    Excluir
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <form
+          ref={form}
+          className="form settings-form wallet-create-form"
+          noValidate
+          onSubmit={(event) => void handleCreate(event)}
+        >
+          <Field
+            id="settings-wallet-name"
+            label="Nova carteira"
+            dataField="walletName"
+            value={name}
+            placeholder="Ex.: Longo prazo"
+            error={errors.walletName}
+            required
+            onChange={setName}
+          />
+          <div>
+            <Button type="submit" small disabled={busy}>
+              {busy ? 'Salvando…' : 'Criar carteira'}
+            </Button>
+          </div>
+        </form>
+      </SettingsRow>
+
+      <Modal open={deleteTarget !== null} title="Excluir carteira" onClose={closeDelete}>
+        <div className="delete-form">
+          <p className="delete-form-text">
+            Isso apaga a carteira “{deleteTarget?.name}” e todas as movimentações dela. Não é possível
+            desfazer.
+          </p>
+          <div className="delete-form-actions">
+            <Button variant="quiet" small onClick={closeDelete} disabled={busy}>
+              Cancelar
+            </Button>
+            <Button
+              small
+              className="button--danger"
+              disabled={busy}
+              onClick={() => void handleDelete()}
+            >
+              {busy ? 'Excluindo…' : 'Excluir carteira'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  )
+}
+
 export function Settings({ section }: { section: SettingsSection }) {
   const { toast, showToast, dismissToast } = useToast()
 
@@ -387,6 +607,7 @@ export function Settings({ section }: { section: SettingsSection }) {
         </nav>
 
         {section === 'account' && <AccountSettings notify={showToast} />}
+        {section === 'personalization' && <PersonalizationSettings notify={showToast} />}
       </main>
 
       <Toast toast={toast} onDismiss={dismissToast} />

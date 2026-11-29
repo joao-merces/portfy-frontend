@@ -16,6 +16,36 @@ import {
 import type { PeriodKey } from '../lib/portfolio'
 import type { ExchangeRates, MarketDividend, MarketQuote, Position, Transaction } from '../types'
 
+export function OverviewSkeleton() {
+  return (
+    <div className="overview-skeleton" aria-hidden="true">
+      <div className="skeleton-panel skeleton-summary">
+        <span className="skeleton-line skeleton-line--label" />
+        <span className="skeleton-line skeleton-line--value" />
+        <span className="skeleton-line skeleton-line--text" />
+      </div>
+      <div className="overview-grid">
+        <div className="skeleton-panel skeleton-chart">
+          <span className="skeleton-line skeleton-line--label" />
+          <span className="skeleton-chart-body" />
+        </div>
+        <div className="skeleton-panel skeleton-donut">
+          <span className="skeleton-line skeleton-line--label" />
+          <span className="skeleton-donut-body" />
+        </div>
+      </div>
+      <div className="stats stats--market">
+        {Array.from({ length: 5 }).map((_, index) => (
+          <div className="stat skeleton-panel skeleton-stat" key={index}>
+            <span className="skeleton-line skeleton-line--label" />
+            <span className="skeleton-line skeleton-line--value" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function Overview({
   positions,
   transactions,
@@ -60,11 +90,15 @@ export function Overview({
 
   return (
     <>
-      <Panel>
-        <p className="metric-value num">{formatMoney(applied)}</p>
-        <p className="metric-caption">
-          Total aplicado em {purchases} {purchases === 1 ? 'compra' : 'compras'} no período selecionado
-        </p>
+      <Panel className="overview-summary-panel">
+        <div aria-live="polite">
+          <p className="summary-label">Total aplicado no período</p>
+          <p className="metric-value num">{formatMoney(applied)}</p>
+          <p className="metric-caption">
+            {purchases} {purchases === 1 ? 'compra registrada' : 'compras registradas'} no período
+            selecionado
+          </p>
+        </div>
       </Panel>
 
       <div className="overview-grid">
