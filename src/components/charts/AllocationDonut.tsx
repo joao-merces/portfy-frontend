@@ -105,7 +105,13 @@ export function AllocationDonut({ groups }: { groups: AssetGroup[] }) {
     const y = ((event.clientY - rect.top) / rect.height) * 180 - CENTER
     const raw = (Math.atan2(y, x) * 180) / Math.PI + 180
     const angle = raw >= 360 ? raw - 360 : raw
-    setHovered(segments.find((segment) => angle >= segment.start && angle < segment.end) ?? null)
+    const exact = segments.find((segment) => angle >= segment.start && angle < segment.end)
+    const closest = segments.reduce((best, segment) => {
+      const mid = (segment.start + segment.end) / 2
+      const distance = Math.min(Math.abs(angle - mid), 360 - Math.abs(angle - mid))
+      return distance < best.distance ? { segment, distance } : best
+    }, { segment: null as DonutSegment | null, distance: Number.POSITIVE_INFINITY }).segment
+    setHovered(exact ?? closest)
     setPointer({
       left: Math.min(88, Math.max(12, ((event.clientX - rect.left) / rect.width) * 100)),
       top: Math.min(100, Math.max(35, ((event.clientY - rect.top) / rect.height) * 100)),
