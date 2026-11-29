@@ -1809,3 +1809,9 @@
     border-left: 0;
   }
 }
+
+/* Visão geral sem rolagem da página */
+html:has(.content--overview),
+html:has(.content--overview) body {
+  overflow: hidden;
+}
