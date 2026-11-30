@@ -4,11 +4,15 @@ import { api, setToken } from '../lib/api'
 import { showFormError } from '../lib/formFeedback'
 import { navigate } from '../lib/router'
 import { Button, Field, Logo, Toast, useToast } from '../components/ui'
+import { HCaptchaCheckbox } from '../components/HCaptchaCheckbox'
+
+const sitekey = import.meta.env.VITE_HCAPTCHA_SITEKEY ?? ''
 
 export function Register() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const { toast, showToast, dismissToast } = useToast()
@@ -34,9 +38,19 @@ export function Register() {
       setBusy(false)
       return
     }
+    if (!sitekey) {
+      showFormError(new Error('Captcha não configurado.'), feedback, 'captcha')
+      setBusy(false)
+      return
+    }
+    if (!captchaToken) {
+      showFormError(new Error('Confirme que você é uma pessoa.'), feedback, 'captcha')
+      setBusy(false)
+      return
+    }
 
     try {
-      await api.register({ name, email, password })
+      await api.register({ name, email, password, captcha_token: captchaToken })
       const response = await api.login({ email, password })
       setToken(response.token)
       navigate('/dashboard')
@@ -91,6 +105,13 @@ export function Register() {
             required
             onChange={setPassword}
           />
+          {sitekey ? (
+            <div className="captcha-field" data-field="captcha" tabIndex={-1}>
+              <HCaptchaCheckbox sitekey={sitekey} onVerify={setCaptchaToken} />
+            </div>
+          ) : (
+            <p className="field-hint field-hint--warning">Captcha não configurado.</p>
+          )}
           <div className="form-actions">
             <Button type="submit" block disabled={busy}>
               {busy ? 'Criando conta…' : 'Criar conta'}

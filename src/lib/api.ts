@@ -96,7 +96,7 @@ function query(walletId?: string): string {
 }
 
 export const api = {
-  register(input: { name: string; email: string; password: string }): Promise<User> {
+  register(input: { name: string; email: string; password: string; captcha_token: string }): Promise<User> {
     return request<User>('/auth/register', {
       method: 'POST',
       body: JSON.stringify(input),

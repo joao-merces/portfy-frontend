@@ -1314,6 +1314,14 @@ html[data-ui='cards'] .content--overview .empty {
   white-space: nowrap;
 }
 
+.captcha-field:focus {
+  outline: none;
+}
+
+.captcha {
+  min-height: 3.5rem;
+}
+
 .form-actions {
   display: flex;
   flex-direction: column;
