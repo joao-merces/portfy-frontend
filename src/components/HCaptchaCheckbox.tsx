@@ -1,15 +1,25 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { HCaptchaApi } from '../lib/hcaptcha'
 import { loadHCaptcha } from '../lib/hcaptcha'
+import { currentTheme, type Theme } from '../lib/theme'
 
 interface HCaptchaCheckboxProps {
   sitekey: string
-  theme?: 'light' | 'dark'
   onVerify: (token: string | null) => void
 }
 
-export function HCaptchaCheckbox({ sitekey, theme = 'dark', onVerify }: HCaptchaCheckboxProps) {
+export function HCaptchaCheckbox({ sitekey, onVerify }: HCaptchaCheckboxProps) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const [theme, setTheme] = useState<Theme>(currentTheme)
+
+  useEffect(() => {
+    const observer = new MutationObserver(() => setTheme(currentTheme()))
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    })
+    return () => observer.disconnect()
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -19,9 +29,11 @@ export function HCaptchaCheckbox({ sitekey, theme = 'dark', onVerify }: HCaptcha
     loadHCaptcha()
       .then((hcaptcha) => {
         api = hcaptcha
-        if (!active || !containerRef.current) return
+        const container = containerRef.current
+        if (!active || !container) return
 
-        widgetId = hcaptcha.render(containerRef.current, {
+        container.replaceChildren()
+        widgetId = hcaptcha.render(container, {
           sitekey,
           theme,
           callback: (token: string) => onVerify(token),
@@ -33,6 +45,7 @@ export function HCaptchaCheckbox({ sitekey, theme = 'dark', onVerify }: HCaptcha
 
     return () => {
       active = false
+      onVerify(null)
       if (api && widgetId !== undefined) api.reset(widgetId)
     }
   }, [sitekey, theme, onVerify])
