@@ -37,6 +37,37 @@ export interface ExportRow {
   classe: string
 }
 
+/** Um pagamento de provento, como sai na aba Recebíveis. */
+export interface ReceivableExportRow {
+  data_pagamento: string
+  data_com: string
+  ativo: string
+  classe: string
+  tipo: string
+  quantidade: number
+  /** Em reais, já convertido pelo dólar do dia do pagamento quando vem do exterior. */
+  valor_por_cota: number
+  /** Moeda em que o provento foi pago; os valores da linha estão sempre em reais. */
+  moeda_origem: 'BRL' | 'USD'
+  bruto: number
+  ir_retido: number
+  liquido: number
+}
+
+/** Soma por ano, ativo e tipo, como pede a declaração. */
+export interface ReceivableSummaryRow {
+  ano: string
+  ativo: string
+  classe: string
+  tipo: string
+  pagamentos: number
+  bruto: number
+  ir_retido: number
+  liquido: number
+  valor_a_declarar: number
+  onde_declarar: string
+}
+
 export interface ExportFilters {
   assetType: string
   dateFrom: string
@@ -78,6 +109,79 @@ export function filterExportRows(rows: ExportRow[], filters: ExportFilters): Exp
     if (filters.transactionType === 'SELL' && row.tipo !== 'venda') return false
     return true
   })
+}
+
+export function filterReceivableRows(
+  rows: ReceivableExportRow[],
+  filters: ExportFilters,
+): ReceivableExportRow[] {
+  const name = foldText(filters.name.trim())
+  const assetType = filters.assetType
+    ? ASSET_TYPE_LABELS[filters.assetType] ?? filters.assetType
+    : ''
+
+  // Compra/venda não se aplica a proventos; os outros filtros valem igual.
+  return rows.filter((row) => {
+    if (filters.dateFrom && row.data_pagamento < filters.dateFrom) return false
+    if (filters.dateTo && row.data_pagamento > filters.dateTo) return false
+    if (assetType && row.classe !== assetType) return false
+    if (name && !foldText(row.ativo).includes(name)) return false
+    if (filters.currency !== 'ALL' && row.moeda_origem !== filters.currency) return false
+    return true
+  })
+}
+
+/**
+ * Onde cada tipo costuma entrar na declaração do IRPF. É uma orientação: o
+ * informe de rendimentos da corretora e as regras do ano valem mais.
+ */
+const WHERE_TO_DECLARE: Readonly<Record<string, string>> = {
+  Dividendo: 'Rendimentos Isentos e Não Tributáveis — dividendos',
+  JCP: 'Rendimentos Sujeitos à Tributação Exclusiva — juros sobre capital próprio (valor líquido)',
+  Rendimento: 'Rendimentos Isentos e Não Tributáveis — rendimentos de FII/Fiagro',
+  'Dividendo (exterior)': 'Aplicações no exterior (Lei 14.754/2023) — confira as regras do ano',
+}
+
+export function summarizeReceivables(rows: ReceivableExportRow[]): ReceivableSummaryRow[] {
+  const groups = new Map<string, ReceivableSummaryRow>()
+  for (const row of rows) {
+    const year = row.data_pagamento.slice(0, 4)
+    const key = `${year}|${row.ativo}|${row.tipo}`
+    const group = groups.get(key) ?? {
+      ano: year,
+      ativo: row.ativo,
+      classe: row.classe,
+      tipo: row.tipo,
+      pagamentos: 0,
+      bruto: 0,
+      ir_retido: 0,
+      liquido: 0,
+      valor_a_declarar: 0,
+      onde_declarar: WHERE_TO_DECLARE[row.tipo] ?? '',
+    }
+    group.pagamentos += 1
+    group.bruto += row.bruto
+    group.ir_retido += row.ir_retido
+    group.liquido += row.liquido
+    groups.set(key, group)
+  }
+
+  const cents = (value: number) => Math.round(value * 100) / 100
+  return [...groups.values()]
+    .map((group) => ({
+      ...group,
+      bruto: cents(group.bruto),
+      ir_retido: cents(group.ir_retido),
+      liquido: cents(group.liquido),
+      // JCP entra pelo líquido (o IR já foi retido); os isentos, pelo valor recebido.
+      valor_a_declarar: cents(group.tipo === 'JCP' ? group.liquido : group.bruto),
+    }))
+    .sort(
+      (a, b) =>
+        b.ano.localeCompare(a.ano) ||
+        a.tipo.localeCompare(b.tipo, 'pt-BR') ||
+        a.ativo.localeCompare(b.ativo, 'pt-BR'),
+    )
 }
 
 const MAX_IMPORT_ROWS = 500
@@ -311,22 +415,31 @@ function escapeCsv(value: string | number): string {
   return `"${String(value).replace(/"/g, '""')}"`
 }
 
-function exportRowsToCsv(rows: ExportRow[]): string {
-  const header = ['data', 'nome', 'quantidade', 'valor', 'moeda', 'tipo', 'classe']
+function rowsToCsv<T extends object>(rows: readonly T[], header: readonly (keyof T & string)[]): string {
   const lines = rows.map((row) =>
-    [
-      row.data,
-      row.nome,
-      row.quantidade,
-      row.valor,
-      row.moeda,
-      row.tipo,
-      row.classe,
-    ]
-      .map(escapeCsv)
-      .join(';'),
+    header.map((column) => escapeCsv(row[column] as string | number)).join(';'),
   )
   return `\uFEFF${[header.map(escapeCsv).join(';'), ...lines].join('\r\n')}`
+}
+
+const MOVEMENT_COLUMNS = ['data', 'nome', 'quantidade', 'valor', 'moeda', 'tipo', 'classe'] as const
+
+const RECEIVABLE_COLUMNS = [
+  'data_pagamento',
+  'data_com',
+  'ativo',
+  'classe',
+  'tipo',
+  'quantidade',
+  'valor_por_cota',
+  'moeda_origem',
+  'bruto',
+  'ir_retido',
+  'liquido',
+] as const
+
+function exportRowsToCsv(rows: ExportRow[]): string {
+  return rowsToCsv(rows, MOVEMENT_COLUMNS)
 }
 
 const TEMPLATE_ROWS: readonly ExportRow[] = [
@@ -368,5 +481,50 @@ export async function downloadTransactions(
   const worksheet = XLSX.utils.json_to_sheet(rows)
   const workbook = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Movimentacoes')
+  XLSX.writeFile(workbook, `${filename}.xlsx`)
+}
+
+/**
+ * Exporta movimentações e recebíveis. No Excel, um arquivo com três abas; a
+ * primeira continua sendo Movimentacoes, para o arquivo poder ser importado de
+ * volta. Em CSV, que não tem abas, saem dois arquivos.
+ */
+export async function downloadPortfolio(
+  movements: ExportRow[],
+  receivables: ReceivableExportRow[],
+  format: ImportFormat,
+  filename: string,
+): Promise<void> {
+  if (format === 'csv') {
+    triggerDownload(exportRowsToCsv(movements), `${filename}-movimentacoes.csv`, 'text/csv;charset=utf-8')
+    if (receivables.length > 0) {
+      // Um pequeno intervalo evita que o navegador descarte o segundo download.
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      triggerDownload(
+        rowsToCsv(receivables, RECEIVABLE_COLUMNS),
+        `${filename}-recebiveis.csv`,
+        'text/csv;charset=utf-8',
+      )
+    }
+    return
+  }
+
+  const XLSX = await import('xlsx')
+  const workbook = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.json_to_sheet(movements, { header: [...MOVEMENT_COLUMNS] }),
+    'Movimentacoes',
+  )
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.json_to_sheet(receivables, { header: [...RECEIVABLE_COLUMNS] }),
+    'Recebiveis',
+  )
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.json_to_sheet(summarizeReceivables(receivables)),
+    'Resumo IR',
+  )
   XLSX.writeFile(workbook, `${filename}.xlsx`)
 }

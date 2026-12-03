@@ -445,7 +445,7 @@ html[data-ui='cards'] .content--overview .segment[data-active] {
 }
 
 html[data-ui='cards'] .content--overview .stats--market {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-4);
   margin-top: var(--space-6);
   padding-top: 0;
@@ -614,7 +614,8 @@ html[data-ui='cards'] .content--overview .empty {
   box-shadow: 0 0.75rem 1.75rem rgb(0 0 0 / 12%);
   font-size: var(--step--1);
   pointer-events: none;
-  transform: translate(-50%, -100%);
+  /* Fica acima do ponto em foco, com folga, para não cobrir as barras e linhas. */
+  transform: translate(-50%, calc(-100% - 1.25rem));
 }
 
 .chart-tooltip--large {
@@ -1636,6 +1637,245 @@ html[data-ui='cards'] .content--overview .empty {
   white-space: nowrap;
 }
 
+/* Destaque ao passar o mouse nos gráficos. */
+.chart-bar-group,
+.chart-point-group {
+  transition: opacity 220ms ease;
+}
+
+/* Barras e pontos fora do mês em foco recuam. */
+.chart-svg[data-hovering] .chart-bar-group:not([data-active]),
+.chart-svg[data-hovering] .chart-point-group:not([data-active]) {
+  opacity: 0.35;
+}
+
+.chart-bar-group[data-active] .chart-bar {
+  filter: brightness(1.12);
+}
+
+.chart-point-group .chart-dot {
+  transition: r 200ms ease, stroke-width 200ms ease;
+}
+
+.chart-point-group[data-active] .chart-dot {
+  r: 6px;
+  stroke-width: 2.5;
+}
+
+.chart-guide {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  pointer-events: none;
+}
+
+.chart-bar.movement-buy-bar {
+  fill: var(--gain);
+}
+
+.chart-bar.movement-sell-bar {
+  fill: var(--loss);
+  transform-origin: top;
+}
+
+.chart-legend-swatch--loss {
+  background: var(--loss);
+}
+
+/* Rosca: a fatia em foco engrossa e clareia. */
+.donut-svg .donut-segment {
+  transition: stroke-width 260ms cubic-bezier(0.22, 1, 0.36, 1), filter 260ms ease, stroke 280ms ease;
+}
+
+.donut-svg .donut-segment[data-active] {
+  stroke-width: 22;
+  filter: brightness(1.22);
+}
+
+.donut-legend li {
+  transition: color 200ms ease;
+}
+
+.donut-legend li[data-active],
+.donut-legend li[data-active] .donut-value {
+  color: var(--ink);
+}
+
+.dividend-warning {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: var(--rule-width) solid var(--loss);
+  border-radius: 0.6rem;
+  color: var(--ink);
+  font-size: var(--step--1);
+}
+
+/* Paginação das tabelas. */
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.pagination-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.pagination-button {
+  padding: 0.3rem 0.7rem;
+  border: var(--rule-width) solid var(--rule);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pagination-button:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.pagination-button:disabled {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.5;
+}
+
+.pagination-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.pagination-page {
+  color: var(--ink);
+}
+
+/* "?" que explica como um número é calculado. */
+.info-tip {
+  position: relative;
+  display: inline-flex;
+}
+
+.info-tip-button {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: help;
+}
+
+.info-tip-button:hover,
+.info-tip-button[aria-expanded='true'] {
+  color: var(--ink);
+}
+
+.info-tip-button:focus-visible {
+  border-radius: 50%;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.info-tip-bubble {
+  position: absolute;
+  bottom: calc(100% + 0.5rem);
+  left: 50%;
+  z-index: 6;
+  width: max-content;
+  max-width: min(20rem, 80vw);
+  padding: var(--space-3);
+  border: var(--rule-width) solid var(--rule);
+  border-radius: 0.6rem;
+  background: var(--paper-raised);
+  box-shadow: 0 0.75rem 1.75rem rgb(0 0 0 / 14%);
+  color: var(--ink);
+  font-size: var(--step--1);
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1.5;
+  text-align: left;
+  text-transform: none;
+  transform: translateX(-50%);
+}
+
+.stats-warning {
+  margin-top: var(--space-4);
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+/* Seletor acima da rosca: por classe ou ativos de uma classe. */
+.donut-filter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.donut-filter-select {
+  min-width: 0;
+  max-width: 12rem;
+  padding: 0.25rem 0.5rem;
+  border: var(--rule-width) solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+
+.donut-filter-select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* Cabeçalhos que ordenam a tabela. */
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sort-button .icon {
+  opacity: 0.45;
+  transition: opacity 160ms ease;
+}
+
+.sort-button:hover,
+.sort-button[data-active] {
+  color: var(--ink);
+}
+
+.sort-button:hover .icon,
+.sort-button[data-active] .icon {
+  opacity: 1;
+}
+
+.sort-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.cell-num .sort-button {
+  flex-direction: row-reverse;
+}
+
 .toast {
   position: fixed;
   z-index: 70;
@@ -1771,6 +2011,11 @@ html[data-ui='cards'] .content.content--overview > .panel:first-of-type {
   margin-top: -0.5rem;
   color: var(--muted);
   font-size: var(--step--1);
+}
+
+/* Aviso de recebíveis na exportação: respira mais em relação aos botões acima. */
+.field-hint.transfer-receivables-hint {
+  margin-top: var(--space-3);
 }
 
 .field-hint--warning {

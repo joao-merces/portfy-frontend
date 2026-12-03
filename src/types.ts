@@ -128,6 +128,23 @@ export interface MarketDividendResponse {
   unavailable: string[]
 }
 
+export interface MonthlyClose {
+  /** AAAA-MM */
+  month: string
+  close: number
+}
+
+export interface MonthlyHistory {
+  currency: string
+  closes: MonthlyClose[]
+}
+
+/** Fechamento mensal por ticker. `USDBRL` traz o dólar em reais. */
+export interface MarketHistoryResponse {
+  history: Record<string, MonthlyHistory>
+  unavailable: string[]
+}
+
 export interface IndexerPoint {
   date: string
   value: number

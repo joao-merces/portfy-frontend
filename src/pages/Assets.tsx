@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { EmptyState, Icon } from '../components/ui'
+import { EmptyState, Icon, SortHeader } from '../components/ui'
 import {
   assetLogoUrl,
   formatAssetName,
@@ -14,6 +14,7 @@ import {
   type IndexerSeries,
 } from '../lib/fixedIncome'
 import { positionValue, quoteForAsset } from '../lib/market'
+import { sortRows, useSort } from '../lib/sorting'
 import { groupPositions, toBrlPositions, usdBrlRateFor } from '../lib/portfolio'
 import { isFixedIncome, isUsdAsset } from '../types'
 import type { ExchangeRates, MarketQuote, Position, Transaction } from '../types'
@@ -71,6 +72,8 @@ export function Assets({
     [brlPositions, fixedStartByKey, indexerSeries, now],
   )
 
+  const { sort, toggle } = useSort<AssetSortKey>({ key: 'total', direction: 'desc' })
+
   if (groups.length === 0) {
     return (
       <EmptyState
@@ -106,34 +109,53 @@ export function Assets({
             <table className="data-table">
               <thead>
                 <tr>
-                  <th scope="col">Ativo</th>
-                  <th scope="col">Carteira</th>
-                  <th scope="col" className="cell-num">Quantidade</th>
-                  <th scope="col" className="cell-num">Preço médio</th>
-                  <th scope="col" className="cell-num">Total</th>
-                  <th scope="col" className="cell-num">Rentab.</th>
+                  <SortHeader label="Ativo" sortKey="name" sort={sort} onSort={toggle} />
+                  <SortHeader label="Carteira" sortKey="wallet" sort={sort} onSort={toggle} />
+                  <SortHeader label="Quantidade" sortKey="quantity" sort={sort} onSort={toggle} numeric />
+                  <SortHeader label="Preço médio" sortKey="avgPrice" sort={sort} onSort={toggle} numeric />
+                  <SortHeader label="Total" sortKey="total" sort={sort} onSort={toggle} numeric />
+                  <SortHeader label="Rentab." sortKey="return" sort={sort} onSort={toggle} numeric />
                 </tr>
               </thead>
               <tbody>
-                {group.positions.map((position) => {
-                  const brlPosition =
-                    brlByKey.get(positionKey(position.wallet_id, position.asset_name)) ?? position
-                  const usd = isUsdAsset(position.asset_type)
-                  const fixed = isFixedIncome(position.asset_type)
-                  const ready = positionRateReady(position, transactions, rates)
-                  const current = fixed
-                    ? null
-                    : positionValue(
-                        brlPosition,
-                        quoteForAsset(position.asset_name, quotes),
-                        spotRate,
-                      )
-                  const fixedResult = fixed
-                    ? fixedReturnByKey.get(
-                        positionKey(position.wallet_id, position.asset_name),
-                      ) ?? null
-                    : null
-
+                {sortRows(
+                  group.positions.map((position) => {
+                    const brlPosition =
+                      brlByKey.get(positionKey(position.wallet_id, position.asset_name)) ?? position
+                    const fixed = isFixedIncome(position.asset_type)
+                    return {
+                      position,
+                      brlPosition,
+                      usd: isUsdAsset(position.asset_type),
+                      fixed,
+                      ready: positionRateReady(position, transactions, rates),
+                      current: fixed
+                        ? null
+                        : positionValue(brlPosition, quoteForAsset(position.asset_name, quotes), spotRate),
+                      fixedResult: fixed
+                        ? fixedReturnByKey.get(positionKey(position.wallet_id, position.asset_name)) ?? null
+                        : null,
+                    }
+                  }),
+                  sort,
+                  (row, key) => {
+                    // Valores em reais, para comparar ativos em dólar e em real.
+                    switch (key) {
+                      case 'name':
+                        return formatAssetName(row.position.asset_name)
+                      case 'wallet':
+                        return row.position.wallet_name
+                      case 'quantity':
+                        return row.position.quantity
+                      case 'avgPrice':
+                        return row.ready ? row.brlPosition.avg_price : null
+                      case 'total':
+                        return row.ready ? row.brlPosition.total_balance : null
+                      case 'return':
+                        return row.fixed ? row.fixedResult?.accumulated : row.current?.percent
+                    }
+                  },
+                ).map(({ position, brlPosition, usd, fixed, ready, current, fixedResult }) => {
                   return (
                     <tr key={`${position.wallet_id}-${position.asset_name}`}>
                       <td className="cell-name">
@@ -216,6 +238,8 @@ export function Assets({
     </>
   )
 }
+
+type AssetSortKey = 'name' | 'wallet' | 'quantity' | 'avgPrice' | 'total' | 'return'
 
 function positionKey(walletId: string, assetName: string): string {
   return `${walletId}|${assetName}`

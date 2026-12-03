@@ -1,23 +1,22 @@
-import { ASSET_TYPE_ORDER, assetTypeLabel } from '../types'
+import { ASSET_TYPE_ORDER, assetTypeLabel, isFixedIncome } from '../types'
 import { marketSymbolForAsset } from './assetCatalog'
+import { averageCost } from './portfolio'
 import { dateKey } from './format'
-import type { EvolutionPoint, PeriodKey } from './portfolio'
-import type { ExchangeRates, MarketDividend, MarketQuote, Position, Transaction } from '../types'
+import type { EvolutionPoint } from './portfolio'
+import type {
+  ExchangeRates,
+  MarketDividend,
+  MarketQuote,
+  MonthlyHistory,
+  Position,
+  Transaction,
+} from '../types'
 
 export interface PositionValue {
   value: number
   invested: number
   gain: number
   percent: number | null
-}
-
-export interface MarketSummary {
-  value: number
-  invested: number
-  gain: number
-  percent: number | null
-  priced: number
-  missing: number
 }
 
 export interface MarketEvolutionPoint {
@@ -66,91 +65,199 @@ export function positionValue(
   }
 }
 
-export function marketSummary(
-  positions: Position[],
-  quotes: Record<string, MarketQuote>,
-  spotRate: number | undefined,
-): MarketSummary {
-  let value = 0
-  let invested = 0
-  let priced = 0
-  let missing = 0
-
-  for (const position of positions) {
-    if (position.quantity <= 0) continue
-    const result = positionValue(position, quoteForAsset(position.asset_name, quotes), spotRate)
-    if (result === null) {
-      missing += 1
-      continue
-    }
-    value += result.value
-    invested += result.invested
-    priced += 1
-  }
-
-  const gain = value - invested
-  return {
-    value: round(value),
-    invested: round(invested),
-    gain: round(gain),
-    percent: invested > 0 ? round((gain / invested) * 100) : null,
-    priced,
-    missing,
-  }
+export interface CapitalGain {
+  /** Lucro ou prejuízo já realizado nas vendas. */
+  realized: number
+  /** Valorização das posições abertas: valor de mercado − custo. */
+  unrealized: number
+  /** realized + unrealized. */
+  total: number
+  /** Soma de todas as compras dos ativos considerados: base dos percentuais. */
+  bought: number
+  /** (total / bought) × 100, ou null sem compras. */
+  percent: number | null
+  /** Ativos em carteira sem cotação, que ficaram fora da conta. */
+  missing: string[]
 }
 
-export function marketEvolution(
-  points: EvolutionPoint[],
-  positions: Position[],
+/**
+ * Ganho de capital da carteira, sem proventos: o realizado nas vendas mais a
+ * valorização do que ainda está em carteira, com preço médio pelo método da
+ * Receita/B3. `transactions` já em reais. Renda fixa fica de fora (não tem
+ * cotação de mercado).
+ */
+export function capitalGain(
   transactions: Transaction[],
   quotes: Record<string, MarketQuote>,
   spotRate: number | undefined,
-): MarketEvolutionPoint[] {
-  const firstBuy = new Map<string, number>()
-  for (const transaction of [...transactions].sort(
-    (a, b) => new Date(a.transaction_date).getTime() - new Date(b.transaction_date).getTime(),
-  )) {
-    if (transaction.transaction_type !== 'BUY') continue
+): CapitalGain {
+  const bySymbol = new Map<string, Transaction[]>()
+  for (const transaction of transactions) {
+    if (isFixedIncome(transaction.asset_type)) continue
     const symbol = marketSymbolForAsset(transaction.asset_name)
-    if (!firstBuy.has(symbol)) {
-      firstBuy.set(symbol, new Date(transaction.transaction_date).getTime())
+    bySymbol.set(symbol, [...(bySymbol.get(symbol) ?? []), transaction])
+  }
+
+  let realized = 0
+  let unrealized = 0
+  let bought = 0
+  const missing: string[] = []
+
+  for (const [symbol, items] of bySymbol) {
+    const result = averageCost(items)
+    if (!result) continue
+
+    if (result.quantity > 1e-9) {
+      const price = currentPrice(symbol, quotes, spotRate)
+      if (price === null) {
+        // Sem cotação não dá para saber o valor de hoje: o ativo fica de fora.
+        missing.push(symbol)
+        continue
+      }
+      unrealized += result.quantity * price - result.cost
     }
+    realized += result.realized
+    bought += result.bought
   }
 
-  const gainsByDate = new Map<number, number>()
-  let priced = 0
-
-  for (const position of positions) {
-    const result = positionValue(position, quoteForAsset(position.asset_name, quotes), spotRate)
-    if (result === null) continue
-    priced += 1
-
-    const symbol = marketSymbolForAsset(position.asset_name)
-    const openedAt = firstBuy.get(symbol) ?? -Infinity
-    gainsByDate.set(openedAt, (gainsByDate.get(openedAt) ?? 0) + result.gain)
+  const total = realized + unrealized
+  return {
+    realized: round(realized),
+    unrealized: round(unrealized),
+    total: round(total),
+    bought: round(bought),
+    percent: bought > 0 ? round((total / bought) * 100) : null,
+    missing: missing.sort(),
   }
+}
 
-  const gains = [...gainsByDate.entries()].sort((a, b) => a[0] - b[0])
+/**
+ * Evolução mês a mês: custo das posições (preço médio) e valor de mercado no
+ * fechamento de cada mês. O mês corrente usa a cotação de agora. Ativos sem
+ * preço no mês (renda fixa, histórico indisponível) entram pelo custo, sem
+ * ganho nem perda.
+ */
+export function portfolioEvolution(
+  transactions: Transaction[],
+  history: Record<string, MonthlyHistory>,
+  quotes: Record<string, MarketQuote>,
+  spotRate: number | undefined,
+  now: Date,
+): MarketEvolutionPoint[] {
+  const sorted = [...transactions].sort(
+    (a, b) => new Date(a.transaction_date).getTime() - new Date(b.transaction_date).getTime(),
+  )
+  if (sorted.length === 0) return []
+
+  const currentMonth = monthOf(now)
+  const months = monthRange(dateKey(sorted[0].transaction_date).slice(0, 7), currentMonth)
+  const holdings = new Map<string, { quantity: number; cost: number; fixed: boolean }>()
+  const points: MarketEvolutionPoint[] = []
   let cursor = 0
-  let runningGain = 0
 
-  return points.map((point) => {
-    if (point.value > 0) {
-      while (cursor < gains.length && gains[cursor][0] <= point.date.getTime()) {
-        runningGain += gains[cursor][1]
-        cursor += 1
+  for (const month of months) {
+    while (cursor < sorted.length && dateKey(sorted[cursor].transaction_date).slice(0, 7) <= month) {
+      const transaction = sorted[cursor]
+      const symbol = marketSymbolForAsset(transaction.asset_name)
+      const holding = holdings.get(symbol) ?? {
+        quantity: 0,
+        cost: 0,
+        fixed: isFixedIncome(transaction.asset_type),
+      }
+      if (transaction.transaction_type === 'SELL') {
+        // Venda tira custo na proporção das cotas vendidas (preço médio).
+        const sold = Math.min(transaction.quantity, holding.quantity)
+        if (holding.quantity > 0) holding.cost -= holding.cost * (sold / holding.quantity)
+        holding.quantity -= sold
+      } else {
+        holding.quantity += transaction.quantity
+        holding.cost += transaction.quantity * transaction.price
+      }
+      holdings.set(symbol, holding)
+      cursor += 1
+    }
+
+    let invested = 0
+    let value = 0
+    let priced = false
+    for (const [symbol, holding] of holdings) {
+      if (holding.quantity <= 1e-9) continue
+      invested += holding.cost
+      const price = holding.fixed
+        ? null
+        : month === currentMonth
+          ? currentPrice(symbol, quotes, spotRate) ?? historicalPrice(symbol, month, history)
+          : historicalPrice(symbol, month, history)
+      if (price === null) {
+        value += holding.cost
+      } else {
+        value += holding.quantity * price
+        priced = true
       }
     }
 
-    const gain = round(runningGain)
-    return {
-      date: point.date,
-      invested: point.value,
-      value: round(point.value + gain),
-      gain,
-      priced: priced > 0,
+    points.push({
+      date: new Date(`${month}-01T12:00:00-03:00`),
+      invested: round(invested),
+      value: round(value),
+      gain: round(value - invested),
+      priced,
+    })
+  }
+
+  return points
+}
+
+function currentPrice(
+  symbol: string,
+  quotes: Record<string, MarketQuote>,
+  spotRate: number | undefined,
+): number | null {
+  const quote = quotes[symbol]
+  return quote ? quoteUnitBrl(quote, spotRate) : null
+}
+
+/** Último fechamento até o mês (inclusive), em reais. */
+function historicalPrice(
+  symbol: string,
+  month: string,
+  history: Record<string, MonthlyHistory>,
+): number | null {
+  const series = history[symbol]
+  const close = series ? closeAtOrBefore(series, month) : null
+  if (close === null || !series) return null
+  if (series.currency === 'BRL') return close
+  if (series.currency !== 'USD') return null
+  const fx = history.USDBRL ? closeAtOrBefore(history.USDBRL, month) : null
+  return fx === null ? null : close * fx
+}
+
+function closeAtOrBefore(series: MonthlyHistory, month: string): number | null {
+  let found: number | null = null
+  for (const entry of series.closes) {
+    if (entry.month > month) break
+    found = entry.close
+  }
+  return found
+}
+
+function monthOf(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+}
+
+function monthRange(first: string, last: string): string[] {
+  const months: string[] = []
+  let [year, month] = first.split('-').map(Number)
+  const [lastYear, lastMonth] = last.split('-').map(Number)
+  while (year < lastYear || (year === lastYear && month <= lastMonth)) {
+    months.push(`${year}-${String(month).padStart(2, '0')}`)
+    month += 1
+    if (month > 12) {
+      month = 1
+      year += 1
     }
-  })
+  }
+  return months
 }
 
 export interface DividendGroup {
@@ -159,17 +266,85 @@ export interface DividendGroup {
   total: number
 }
 
+export type DividendKind = 'DIVIDENDO' | 'JCP' | 'RENDIMENTO' | 'EXTERIOR'
+
+export const DIVIDEND_KIND_LABELS: Readonly<Record<DividendKind, string>> = {
+  DIVIDENDO: 'Dividendo',
+  JCP: 'JCP',
+  RENDIMENTO: 'Rendimento',
+  EXTERIOR: 'Dividendo (exterior)',
+}
+
+/**
+ * IR retido na fonte: 15% sobre JCP (Lei 9.249/95) e 30% sobre dividendos de
+ * ações americanas (não há tratado Brasil–EUA). Dividendos e rendimentos de
+ * FII no Brasil são isentos.
+ */
+const WITHHOLDING_RATE: Readonly<Record<DividendKind, number>> = {
+  DIVIDENDO: 0,
+  JCP: 0.15,
+  RENDIMENTO: 0,
+  EXTERIOR: 0.3,
+}
+
+/** Proventos de um ativo, de um tipo, somados no período. */
+export interface DividendAssetRow {
+  key: string
+  symbol: string
+  kind: DividendKind
+  payments: number
+  gross: number
+  withheld: number
+  net: number
+}
+
+/** Um pagamento: o provento por cota vezes a quantidade na data-com. */
+export interface DividendPayment {
+  key: string
+  symbol: string
+  assetType: string
+  kind: DividendKind
+  paymentDate: string
+  recordDate: string
+  quantity: number
+  /** Valor por cota em reais. */
+  perShare: number
+  gross: number
+  /** IR retido na fonte neste pagamento (JCP 15%, exterior 30%). */
+  withheld: number
+  net: number
+}
+
 export interface DividendBreakdown {
   points: EvolutionPoint[]
   monthlyPoints: EvolutionPoint[]
   groups: DividendGroup[]
+  assets: DividendAssetRow[]
+  payments: DividendPayment[]
+  /** Bruto: o valor declarado pela empresa, antes do IR retido. */
   total: number
+  withheld: number
+  net: number
 }
 
 interface DividendEntry {
   month: string
+  symbol: string
+  kind: DividendKind
   assetType: string
   value: number
+  paymentDate: string
+  recordDate: string
+  quantity: number
+  perShare: number
+}
+
+export function dividendKind(dividend: MarketDividend): DividendKind {
+  if (dividend.currency !== 'BRL') return 'EXTERIOR'
+  const label = dividend.label.toLocaleUpperCase('pt-BR')
+  if (label.includes('JCP') || label.includes('JUROS')) return 'JCP'
+  if (label.includes('RENDIMENTO')) return 'RENDIMENTO'
+  return 'DIVIDENDO'
 }
 
 function dividendEntries(
@@ -177,11 +352,12 @@ function dividendEntries(
   transactions: Transaction[],
   rates: ExchangeRates,
   spotRate: number | undefined,
-  period: PeriodKey,
+  range: DateKeyRange,
   now: Date,
 ): DividendEntry[] {
   const todayKey = dateKey(now.toISOString())
-  const startKey = periodStartKey(period, now)
+  const startKey = range.start
+  const endKey = range.end && range.end < todayKey ? range.end : todayKey
   const assetTypes = new Map<string, string>()
 
   for (const transaction of transactions) {
@@ -192,7 +368,7 @@ function dividendEntries(
   const entries: DividendEntry[] = []
   for (const dividend of dividends) {
     const paymentDate = dateKey(dividend.paymentDate)
-    if (paymentDate > todayKey || paymentDate < startKey) continue
+    if (paymentDate > endKey || paymentDate < startKey) continue
 
     const recordDate = dividend.recordDate ? dateKey(dividend.recordDate) : paymentDate
     const quantity = quantityAtDate(transactions, dividend.symbol, recordDate)
@@ -203,8 +379,14 @@ function dividendEntries(
 
     entries.push({
       month: paymentDate.slice(0, 7),
+      symbol: dividend.symbol,
+      kind: dividendKind(dividend),
       assetType: assetTypes.get(dividend.symbol) ?? 'UNKNOWN',
       value: dividend.amount * quantity * rate,
+      paymentDate,
+      recordDate,
+      quantity,
+      perShare: dividend.amount * rate,
     })
   }
 
@@ -214,15 +396,36 @@ function dividendEntries(
 function buildDividendBreakdown(entries: DividendEntry[]): DividendBreakdown {
   const byMonth = new Map<string, number>()
   const byType = new Map<string, number>()
-  let total = 0
+  const byAsset = new Map<string, DividendAssetRow>()
 
   for (const entry of entries) {
     byMonth.set(entry.month, (byMonth.get(entry.month) ?? 0) + entry.value)
     byType.set(entry.assetType, (byType.get(entry.assetType) ?? 0) + entry.value)
-    total += entry.value
+
+    const key = `${entry.symbol}|${entry.kind}`
+    const row = byAsset.get(key) ?? {
+      key,
+      symbol: entry.symbol,
+      kind: entry.kind,
+      payments: 0,
+      gross: 0,
+      withheld: 0,
+      net: 0,
+    }
+    row.payments += 1
+    row.gross += entry.value
+    byAsset.set(key, row)
   }
 
-  const months = [...byMonth.entries()].sort(([left], [right]) => left.localeCompare(right))
+  // Meses sem provento entram zerados, para o eixo do tempo ser contínuo.
+  const knownMonths = [...byMonth.keys()].sort()
+  const months: [string, number][] =
+    knownMonths.length === 0
+      ? []
+      : monthRange(knownMonths[0], knownMonths[knownMonths.length - 1]).map((month) => [
+          month,
+          byMonth.get(month) ?? 0,
+        ])
   let running = 0
   const points: EvolutionPoint[] = []
   const monthlyPoints: EvolutionPoint[] = []
@@ -244,7 +447,50 @@ function buildDividendBreakdown(entries: DividendEntry[]): DividendBreakdown {
     total: round(byType.get(type) ?? 0),
   }))
 
-  return { points, monthlyPoints, groups, total: round(total) }
+  // Arredonda cada linha uma vez e soma os valores já arredondados, para que
+  // os totais batam com o que aparece na tabela.
+  const assets = [...byAsset.values()].map((row) => {
+    const gross = round(row.gross)
+    const withheld = round(gross * WITHHOLDING_RATE[row.kind])
+    return { ...row, gross, withheld, net: round(gross - withheld) }
+  })
+  const gross = round(assets.reduce((sum, row) => sum + row.gross, 0))
+  const withheld = round(assets.reduce((sum, row) => sum + row.withheld, 0))
+
+  const payments = entries.map((entry, index) => {
+    const paymentGross = round(entry.value)
+    const paymentWithheld = round(paymentGross * WITHHOLDING_RATE[entry.kind])
+    return {
+      key: `${entry.symbol}|${entry.paymentDate}|${entry.kind}|${index}`,
+      symbol: entry.symbol,
+      assetType: entry.assetType,
+      kind: entry.kind,
+      paymentDate: entry.paymentDate,
+      recordDate: entry.recordDate,
+      quantity: entry.quantity,
+      perShare: entry.perShare,
+      gross: paymentGross,
+      withheld: paymentWithheld,
+      net: round(paymentGross - paymentWithheld),
+    }
+  })
+
+  return {
+    points,
+    monthlyPoints,
+    groups,
+    assets,
+    payments,
+    total: gross,
+    withheld,
+    net: round(gross - withheld),
+  }
+}
+
+/** Datas AAAA-MM-DD, inclusive. '' deixa o lado aberto; o fim nunca passa de hoje. */
+export interface DateKeyRange {
+  start: string
+  end: string
 }
 
 export function dividendBreakdown(
@@ -252,23 +498,10 @@ export function dividendBreakdown(
   transactions: Transaction[],
   rates: ExchangeRates,
   spotRate: number | undefined,
-  period: PeriodKey,
+  range: DateKeyRange,
   now: Date,
 ): DividendBreakdown {
-  return buildDividendBreakdown(
-    dividendEntries(dividends, transactions, rates, spotRate, period, now),
-  )
-}
-
-export function dividendPoints(
-  dividends: MarketDividend[],
-  transactions: Transaction[],
-  rates: ExchangeRates,
-  spotRate: number | undefined,
-  period: PeriodKey,
-  now: Date,
-): EvolutionPoint[] {
-  return dividendBreakdown(dividends, transactions, rates, spotRate, period, now).points
+  return buildDividendBreakdown(dividendEntries(dividends, transactions, rates, spotRate, range, now))
 }
 
 export function dividendTotal(
@@ -276,10 +509,10 @@ export function dividendTotal(
   transactions: Transaction[],
   rates: ExchangeRates,
   spotRate: number | undefined,
-  period: PeriodKey,
+  range: DateKeyRange,
   now: Date,
 ): number {
-  return dividendBreakdown(dividends, transactions, rates, spotRate, period, now).total
+  return dividendBreakdown(dividends, transactions, rates, spotRate, range, now).total
 }
 
 function quantityAtDate(transactions: Transaction[], symbol: string, date: string): number {
@@ -301,19 +534,6 @@ function dividendRate(
   if (dividend.currency === 'BRL') return 1
   const rate = rates[paymentDate] ?? spotRate
   return rate !== undefined && Number.isFinite(rate) ? rate : null
-}
-
-function periodStartKey(period: PeriodKey, now: Date): string {
-  if (period === 'all') return ''
-  const start = new Date(now)
-  start.setHours(0, 0, 0, 0)
-  if (period === '12m') {
-    start.setMonth(start.getMonth() - 12)
-  } else {
-    const days = period === '7d' ? 7 : period === '30d' ? 30 : 90
-    start.setDate(start.getDate() - days)
-  }
-  return dateKey(start.toISOString())
 }
 
 function round(value: number): number {

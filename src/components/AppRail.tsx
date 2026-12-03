@@ -7,7 +7,7 @@ import type { Tab } from '../lib/router'
 
 const NAV_ITEMS: readonly { tab: Tab; label: string; icon: IconName }[] = [
   { tab: 'overview', label: 'Visão geral', icon: 'overview' },
-  { tab: 'dividends', label: 'Dividendos', icon: 'dividends' },
+  { tab: 'dividends', label: 'Recebíveis', icon: 'dividends' },
   { tab: 'assets', label: 'Ativos', icon: 'assets' },
   { tab: 'movements', label: 'Movimentações', icon: 'movements' },
   { tab: 'transfer', label: 'Importar e exportar', icon: 'transfer' },

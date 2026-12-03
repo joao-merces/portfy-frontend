@@ -13,7 +13,16 @@ import type { IndexerSeries } from '../lib/fixedIncome'
 import { ratesReadyFor, toBrlPositions, toBrlTransactions } from '../lib/portfolio'
 import { navigate } from '../lib/router'
 import type { Tab } from '../lib/router'
-import type { ExchangeRates, MarketDividend, MarketQuote, Position, Transaction, Wallet } from '../types'
+import { isFixedIncome } from '../types'
+import type {
+  ExchangeRates,
+  MarketDividend,
+  MarketQuote,
+  MonthlyHistory,
+  Position,
+  Transaction,
+  Wallet,
+} from '../types'
 import { Assets } from './Assets'
 import { DataTransfer } from './DataTransfer'
 import { Dividends } from './Dividends'
@@ -26,8 +35,8 @@ const PAGE_COPY: Record<Tab, { title: string; subtitle: string }> = {
     subtitle: 'Aplicações, saldo e distribuição da carteira selecionada.',
   },
   dividends: {
-    title: 'Dividendos',
-    subtitle: 'Proventos pagos pelos ativos da carteira selecionada.',
+    title: 'Recebíveis',
+    subtitle: 'Dividendos, JCP e rendimentos pagos pelos ativos da carteira selecionada.',
   },
   assets: {
     title: 'Ativos',
@@ -52,6 +61,8 @@ export function Dashboard({ tab }: { tab: Tab }) {
   const [quotes, setQuotes] = useState<Record<string, MarketQuote>>({})
   const [quotesLoading, setQuotesLoading] = useState(true)
   const [dividends, setDividends] = useState<MarketDividend[]>([])
+  const [dividendsUnavailable, setDividendsUnavailable] = useState<string[]>([])
+  const [priceHistory, setPriceHistory] = useState<Record<string, MonthlyHistory>>({})
   const [indexerSeries, setIndexerSeries] = useState<IndexerSeries>({})
   const [spotRate, setSpotRate] = useState<number | undefined>(undefined)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -177,16 +188,22 @@ export function Dashboard({ tab }: { tab: Tab }) {
           .map((position) => marketSymbolForAsset(position.asset_name)),
       ),
     ]
+    // Proventos valem para tudo que já esteve na carteira: um ativo vendido
+    // continua com os pagamentos de quando era mantido.
+    const dividendSymbols = [
+      ...new Set(transactions.map((transaction) => marketSymbolForAsset(transaction.asset_name))),
+    ]
     const startDate = transactions.reduce(
       (earliest, item) => (item.transaction_date.slice(0, 10) < earliest ? item.transaction_date.slice(0, 10) : earliest),
       todayKey,
     )
 
-    if (symbols.length === 0) {
+    if (symbols.length === 0 && dividendSymbols.length === 0) {
       Promise.resolve().then(() => {
         if (!active) return
         setQuotes({})
         setDividends([])
+        setDividendsUnavailable([])
         setQuotesLoading(false)
       })
       return () => {
@@ -197,18 +214,20 @@ export function Dashboard({ tab }: { tab: Tab }) {
 
     Promise.all([
       api.listMarketQuotes(symbols, controller.signal),
-      api.listMarketDividends(symbols, startDate, todayKey, controller.signal),
+      api.listMarketDividends(dividendSymbols, startDate, todayKey, controller.signal),
     ])
       .then(([quoteData, dividendData]) => {
         if (!active) return
         setQuotes(quoteData.quotes)
         setDividends(dividendData.dividends)
+        setDividendsUnavailable(dividendData.unavailable)
         setQuotesLoading(false)
       })
       .catch(() => {
         if (!active) return
         setQuotes({})
         setDividends([])
+        setDividendsUnavailable([])
         setQuotesLoading(false)
       })
 
@@ -217,6 +236,48 @@ export function Dashboard({ tab }: { tab: Tab }) {
       controller.abort()
     }
   }, [positions, transactions, todayKey])
+
+  // Fechamento mensal de tudo que já esteve na carteira, para a evolução
+  // mostrar a valorização de cada mês. Renda fixa não tem cotação.
+  useEffect(() => {
+    let active = true
+    const controller = new AbortController()
+    const symbols = [
+      ...new Set(
+        transactions
+          .filter((transaction) => !isFixedIncome(transaction.asset_type))
+          .map((transaction) => marketSymbolForAsset(transaction.asset_name)),
+      ),
+    ]
+    const startDate = transactions.reduce(
+      (earliest, item) => (item.transaction_date.slice(0, 10) < earliest ? item.transaction_date.slice(0, 10) : earliest),
+      todayKey,
+    )
+
+    if (symbols.length === 0) {
+      Promise.resolve().then(() => {
+        if (active) setPriceHistory({})
+      })
+      return () => {
+        active = false
+        controller.abort()
+      }
+    }
+
+    api
+      .listMarketHistory([...symbols, 'USDBRL'], startDate, controller.signal)
+      .then((data) => {
+        if (active) setPriceHistory(data.history)
+      })
+      .catch(() => {
+        if (active) setPriceHistory({})
+      })
+
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [transactions, todayKey])
 
   useEffect(() => {
     let active = true
@@ -357,6 +418,7 @@ export function Dashboard({ tab }: { tab: Tab }) {
                 positions={brlPositions}
                 transactions={brlTransactions}
                 quotes={quotes}
+                priceHistory={priceHistory}
                 spotRate={spotRate}
                 dividends={dividends}
                 rates={rates}
@@ -368,6 +430,7 @@ export function Dashboard({ tab }: { tab: Tab }) {
           ) : tab === 'dividends' ? (
             <Dividends
               dividends={dividends}
+              unavailable={dividendsUnavailable}
               transactions={transactions}
               rates={rates}
               spotRate={spotRate}
@@ -384,11 +447,15 @@ export function Dashboard({ tab }: { tab: Tab }) {
               now={now}
             />
           ) : tab === 'movements' ? (
-            <Movements transactions={transactions} rates={rates} />
+            <Movements transactions={transactions} rates={rates} now={now} />
           ) : (
             <DataTransfer
               walletId={walletId}
               transactions={transactions}
+              dividends={dividends}
+              rates={rates}
+              spotRate={spotRate}
+              now={now}
               onImported={handleTransactionsImported}
               onError={reportError}
             />

@@ -1,12 +1,16 @@
 import {
+  ArrowDown,
   ArrowDownToLine,
   ArrowLeftRight,
+  ArrowUp,
+  ArrowUpDown,
   ArrowUpFromLine,
   ChartLine,
   ChartNoAxesColumn,
   Check,
   ChevronDown,
   CircleDollarSign,
+  CircleHelp,
   Clock3,
   Download,
   FileInput,
@@ -45,6 +49,10 @@ export type IconName =
   | 'download'
   | 'upload'
   | 'filters'
+  | 'sortAsc'
+  | 'sortDesc'
+  | 'sortNone'
+  | 'help'
 
 const ICONS: Readonly<Record<IconName, LucideIcon>> = {
   overview: LayoutGrid,
@@ -68,6 +76,10 @@ const ICONS: Readonly<Record<IconName, LucideIcon>> = {
   download: Download,
   upload: Upload,
   filters: SlidersHorizontal,
+  sortAsc: ArrowUp,
+  sortDesc: ArrowDown,
+  sortNone: ArrowUpDown,
+  help: CircleHelp,
 }
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {

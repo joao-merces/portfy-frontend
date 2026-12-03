@@ -116,22 +116,36 @@ export function DividendsChart({
       <div className="chart-frame chart-frame--evolution" ref={root}>
         <ChartYAxis ticks={scale.ticks} yFor={yFor} height={HEIGHT} />
         <div className="chart-plot">
-        <svg className="chart-svg" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={description}>
+        <svg
+          className="chart-svg"
+          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+          role="img"
+          aria-label={description}
+          data-hovering={hovered !== null || undefined}
+        >
           <ChartGridLines ticks={scale.ticks} yFor={yFor} width={WIDTH} />
+          {type === 'line' && active && hovered !== null && (
+            <line className="chart-guide" x1={activeX} x2={activeX} y1={TOP} y2={BOTTOM} />
+          )}
           {type === 'bar'
             ? points.map((point, index) => {
                 const top = yFor(point.value)
                 const height = Math.max(BOTTOM - top, 2)
                 return (
-                  <rect
-                    className="chart-bar dividend-bar"
+                  <g
+                    className="chart-bar-group"
+                    data-active={hovered === index || undefined}
                     key={`${point.date.getTime()}-${index}`}
-                    x={slot * index + (slot - barWidth) / 2}
-                    y={BOTTOM - height}
-                    width={barWidth}
-                    height={height}
-                    style={reduced ? undefined : { opacity: 0 }}
-                  />
+                  >
+                    <rect
+                      className="chart-bar dividend-bar"
+                      x={slot * index + (slot - barWidth) / 2}
+                      y={BOTTOM - height}
+                      width={barWidth}
+                      height={height}
+                      style={reduced ? undefined : { opacity: 0 }}
+                    />
+                  </g>
                 )
               })
             : points.length > 1 && (
@@ -143,14 +157,19 @@ export function DividendsChart({
               )}
           {type === 'line' &&
             points.map((point, index) => (
-              <circle
-                className="chart-dot dividend-dot"
+              <g
+                className="chart-point-group"
+                data-active={hovered === index || undefined}
                 key={`${point.date.getTime()}-${index}`}
-                cx={xFor(index, point)}
-                cy={yFor(point.value)}
-                r="4"
-                style={reduced ? undefined : { opacity: 0 }}
-              />
+              >
+                <circle
+                  className="chart-dot dividend-dot"
+                  cx={xFor(index, point)}
+                  cy={yFor(point.value)}
+                  r="4"
+                  style={reduced ? undefined : { opacity: 0 }}
+                />
+              </g>
             ))}
           {points.map((point, index) => (
             <rect
