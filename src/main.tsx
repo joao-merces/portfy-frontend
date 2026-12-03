@@ -10,7 +10,7 @@ import App from './App'
 initTheme()
 initUiMode()
 
-// O app usa rotas com hash (#/...). Um endereço como /configuracoes/conta,
+// O app usa rotas com hash (#/...). Um endereço como /settings/account,
 // digitado sem o "#", é convertido para a rota equivalente.
 if (window.location.pathname !== '/' && !window.location.hash) {
   window.history.replaceState(null, '', `/#${window.location.pathname}${window.location.search}`)

@@ -5,7 +5,7 @@ import { ChartGridLines, ChartYAxis } from './ChartAxes'
 import { EvolutionTimes } from './EvolutionTimes'
 import { niceScale, slotCenter } from './chartScale'
 import { hitAreas } from './hitAreas'
-import { formatDate, formatMoney } from '../../lib/format'
+import { formatMoney, formatMonth, formatMonthYear } from '../../lib/format'
 import type { MarketEvolutionPoint } from '../../lib/market'
 
 const WIDTH = 1000
@@ -68,7 +68,7 @@ export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
   const last = points[points.length - 1]
   const description =
     points.length > 0
-      ? `Aplicações de ${formatDate(first.date)} a ${formatDate(last.date)}. Aplicado ${formatMoney(last.invested)}. Valorização ${formatMoney(last.value)}.`
+      ? `Carteira de ${formatMonthYear(first.date)} a ${formatMonthYear(last.date)}. Aplicado ${formatMoney(last.invested)}. Valor de mercado ${formatMoney(last.value)}.`
       : 'Sem aplicações registradas.'
 
   const active = hovered === null ? null : points[hovered]
@@ -137,8 +137,18 @@ export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           role="img"
           aria-label={description}
+          data-hovering={hovered !== null || undefined}
         >
           <ChartGridLines ticks={scale.ticks} yFor={yFor} width={WIDTH} />
+          {hovered !== null && (
+            <line
+              className="chart-guide"
+              x1={xFor(hovered)}
+              x2={xFor(hovered)}
+              y1={TOP}
+              y2={BOTTOM}
+            />
+          )}
           {hasLine && (
             <>
               <defs>
@@ -176,7 +186,11 @@ export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
             </>
           )}
           {points.map((point, index) => (
-            <g key={`${point.date.getTime()}-${index}`}>
+            <g
+              className="chart-point-group"
+              data-active={hovered === index || undefined}
+              key={`${point.date.getTime()}-${index}`}
+            >
               <circle
                 className="chart-dot evolution-dot evolution-invested-dot"
                 cx={xFor(index)}
@@ -209,7 +223,7 @@ export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
         </svg>
         {active && (
           <ChartTooltip
-            title={formatDate(active.date)}
+            title={formatMonth(active.date)}
             left={tooltipLeft}
             top={tooltipTop}
             rows={[

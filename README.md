@@ -64,11 +64,14 @@ O app usa rotas por hash. Caminhos sem `#` são reescritos para o formato de has
 | `#/login` | Login |
 | `#/register` | Cadastro |
 | `#/dashboard` | Visão geral |
-| `#/dashboard/dividendos` | Dividendos |
-| `#/dashboard/ativos` | Ativos |
-| `#/dashboard/movimentacoes` | Movimentações |
-| `#/dashboard/importar` | Importar e exportar |
-| `#/configuracoes` ou `#/configuracoes/conta` | Configurações da conta |
+| `#/dashboard/income` | Recebíveis (dividendos, JCP e rendimentos) |
+| `#/dashboard/assets` | Ativos |
+| `#/dashboard/transactions` | Movimentações |
+| `#/dashboard/import` | Importar e exportar |
+| `#/settings` ou `#/settings/account` | Configurações da conta |
+| `#/settings/personalization` | Personalização |
+
+Os endereços antigos em português (`#/dashboard/recebiveis`, `#/dashboard/dividendos`, `#/dashboard/ativos`, `#/dashboard/movimentacoes`, `#/dashboard/importar`, `#/configuracoes/...`) continuam abrindo a mesma tela.
 
 Rotas desconhecidas voltam para a landing. A navegação é implementada em `src/lib/router.ts`.
 

@@ -22,3 +22,25 @@ export function niceScale(maxValue: number, segments = 4): { max: number; ticks:
   }
   return { max, ticks }
 }
+
+/**
+ * Escala que cruza o zero: vai de `-maxBelow` a `maxAbove` com o mesmo passo
+ * "redondo" dos dois lados, para o zero cair numa linha de grade.
+ */
+export function divergingScale(
+  maxAbove: number,
+  maxBelow: number,
+  segments = 4,
+): { min: number; max: number; ticks: number[] } {
+  const above = maxAbove > 0 && Number.isFinite(maxAbove) ? maxAbove : 0
+  const below = maxBelow > 0 && Number.isFinite(maxBelow) ? maxBelow : 0
+  const span = above + below || 1
+  const step = niceStep(span / segments)
+  const max = Math.max(Math.ceil(above / step - 1e-9), above > 0 || below === 0 ? 1 : 0) * step
+  const min = -Math.ceil(below / step - 1e-9) * step
+  const ticks: number[] = []
+  for (let value = min; value <= max + step / 2; value += step) {
+    ticks.push(Number(value.toPrecision(12)))
+  }
+  return { min, max, ticks }
+}

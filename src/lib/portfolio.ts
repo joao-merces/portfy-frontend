@@ -8,22 +8,10 @@ const monthKeyFormatter = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo',
 })
 
-export type PeriodKey = '7d' | '30d' | '90d' | '12m' | 'all'
+/** Períodos dos filtros de data: Visão geral, Recebíveis e Movimentações. */
+export type PeriodKey = '3m' | '12m' | '5y' | 'all'
 
 export const PERIOD_FILTERS: readonly { key: PeriodKey; label: string }[] = [
-  { key: '7d', label: '7 dias' },
-  { key: '30d', label: '30 dias' },
-  { key: '90d', label: '90 dias' },
-  { key: '12m', label: '12 meses' },
-  { key: 'all', label: 'Tudo' },
-]
-
-export type EvolutionPeriodKey = '3m' | '12m' | '5y' | 'all'
-
-export const EVOLUTION_PERIOD_FILTERS: readonly {
-  key: EvolutionPeriodKey
-  label: string
-}[] = [
   { key: '3m', label: '3 meses' },
   { key: '12m', label: '1 ano' },
   { key: '5y', label: '5 anos' },
@@ -46,10 +34,6 @@ export interface MovementGroup {
   key: string
   label: string
   transactions: Transaction[]
-}
-
-function byDateAsc(a: Transaction, b: Transaction): number {
-  return new Date(a.transaction_date).getTime() - new Date(b.transaction_date).getTime()
 }
 
 function byDateDesc(a: Transaction, b: Transaction): number {
@@ -100,6 +84,65 @@ export function toBrlTransactions(
   })
 }
 
+export interface AverageCostResult {
+  /** Quantidade em carteira depois da última operação. */
+  quantity: number
+  /** Custo das cotas em carteira, pelo preço médio. */
+  cost: number
+  /** Lucro ou prejuízo das vendas: (preço de venda − preço médio) × cotas vendidas. */
+  realized: number
+  /** Soma de todas as compras, inclusive de cotas já vendidas. */
+  bought: number
+}
+
+/**
+ * Preço médio pelo método da Receita/B3, para as operações de um ativo:
+ * compras somam ao custo; uma venda tira custo na proporção das cotas vendidas,
+ * sem mudar o preço médio; com a posição zerada, o custo zera e a próxima
+ * compra recomeça o preço médio. `priceOf` devolve o preço em reais, ou
+ * undefined quando falta a cotação do dólar.
+ */
+export function averageCost(
+  transactions: Transaction[],
+  priceOf: (transaction: Transaction) => number | undefined = (transaction) => transaction.price,
+): AverageCostResult | null {
+  const ordered = [...transactions].sort(
+    (a, b) =>
+      new Date(a.transaction_date).getTime() - new Date(b.transaction_date).getTime() ||
+      String(a.id).localeCompare(String(b.id), undefined, { numeric: true }),
+  )
+  let quantity = 0
+  let cost = 0
+  let realized = 0
+  let bought = 0
+
+  for (const transaction of ordered) {
+    const price = priceOf(transaction)
+    if (price === undefined) return null
+
+    if (transaction.transaction_type === 'SELL') {
+      const sold = Math.min(transaction.quantity, quantity)
+      if (quantity > 0) {
+        const average = cost / quantity
+        realized += sold * (price - average)
+        cost -= sold * average
+      }
+      quantity -= transaction.quantity
+    } else {
+      quantity += transaction.quantity
+      cost += transaction.quantity * price
+      bought += transaction.quantity * price
+    }
+
+    if (quantity <= 1e-9) {
+      quantity = Math.max(quantity, 0)
+      cost = 0
+    }
+  }
+
+  return { quantity, cost, realized, bought }
+}
+
 export function toBrlPositions(
   positions: Position[],
   transactions: Transaction[],
@@ -110,43 +153,41 @@ export function toBrlPositions(
       return position
     }
 
-    let boughtQuantity = 0
-    let totalCost = 0
+    const result = averageCost(
+      transactions.filter(
+        (transaction) =>
+          transaction.wallet_id === position.wallet_id &&
+          transaction.asset_name === position.asset_name,
+      ),
+      (transaction) => {
+        const rate = usdBrlRateFor(transaction, rates)
+        return rate === undefined ? undefined : transaction.price * rate
+      },
+    )
 
-    for (const transaction of transactions) {
-      if (
-        transaction.wallet_id !== position.wallet_id ||
-        transaction.asset_name !== position.asset_name ||
-        transaction.transaction_type !== 'BUY'
-      ) {
-        continue
-      }
-
-      const rate = usdBrlRateFor(transaction, rates)
-      if (rate === undefined) {
-        continue
-      }
-
-      boughtQuantity += transaction.quantity
-      totalCost += transaction.quantity * transaction.price * rate
-    }
-
-    if (boughtQuantity <= 0) {
+    if (!result || result.quantity <= 0) {
       return position
     }
 
-    const avgPrice = Math.round((totalCost / boughtQuantity) * 100) / 100
     return {
       ...position,
-      avg_price: avgPrice,
-      total_balance: Math.round(position.quantity * avgPrice * 100) / 100,
+      avg_price: Math.round((result.cost / result.quantity) * 100) / 100,
+      total_balance: Math.round(result.cost * 100) / 100,
     }
   })
 }
 
+/** Primeiro mês exibido no período (dia 1), ou null para todo o histórico. */
+export function periodStart(period: PeriodKey, now: Date): Date | null {
+  if (period === 'all') return null
+  const months = period === '3m' ? 3 : period === '12m' ? 12 : 60
+  // Inclui o mês corrente: 12 meses = este mês e os 11 anteriores.
+  return new Date(now.getFullYear(), now.getMonth() - (months - 1), 1)
+}
+
 export function filterTransactionsByEvolutionPeriod(
   transactions: Transaction[],
-  period: EvolutionPeriodKey,
+  period: PeriodKey,
   now: Date = new Date(),
 ): Transaction[] {
   if (period === 'all') {
@@ -160,34 +201,6 @@ export function filterTransactionsByEvolutionPeriod(
 
   const threshold = start.getTime()
   return transactions.filter((item) => new Date(item.transaction_date).getTime() >= threshold)
-}
-
-export function appliedEvolution(transactions: Transaction[]): EvolutionPoint[] {
-  const purchases = transactions.filter((item) => item.transaction_type === 'BUY').sort(byDateAsc)
-
-  if (purchases.length === 0) {
-    return []
-  }
-
-  const byMonth = new Map<string, { date: Date; total: number }>()
-
-  for (const purchase of purchases) {
-    const date = new Date(purchase.transaction_date)
-    const key = monthKeyFormatter.format(date)
-    const entry = byMonth.get(key) ?? { date, total: 0 }
-    entry.total += purchase.quantity * purchase.price
-    if (date.getTime() > entry.date.getTime()) entry.date = date
-    byMonth.set(key, entry)
-  }
-
-  let running = 0
-  // A chave pt-BR é "MM/AAAA" e não ordena cronologicamente; ordena pela data.
-  return [...byMonth.values()]
-    .sort((a, b) => a.date.getTime() - b.date.getTime())
-    .map((entry) => {
-      running += entry.total
-      return { date: entry.date, value: running }
-    })
 }
 
 export function groupPositions(positions: Position[]): AssetGroup[] {
@@ -232,4 +245,59 @@ export function groupMovements(transactions: Transaction[]): MovementGroup[] {
     label: formatMonth(items[0].transaction_date),
     transactions: items,
   }))
+}
+
+export interface MonthlyMovement {
+  date: Date
+  buys: number
+  sells: number
+  /** Operações em dólar sem cotação do dia, que ficaram fora da soma. */
+  pending: number
+}
+
+/**
+ * Compras e vendas somadas por mês, em reais, do primeiro ao último mês com
+ * operação. Meses sem operação entram zerados para o eixo do tempo ser contínuo.
+ */
+export function monthlyMovements(transactions: Transaction[], rates: ExchangeRates): MonthlyMovement[] {
+  const byMonth = new Map<string, { buys: number; sells: number; pending: number }>()
+
+  for (const transaction of transactions) {
+    const month = dateKey(transaction.transaction_date).slice(0, 7)
+    const bucket = byMonth.get(month) ?? { buys: 0, sells: 0, pending: 0 }
+    const rate = isUsdAsset(transaction.asset_type) ? usdBrlRateFor(transaction, rates) : 1
+    if (rate === undefined) {
+      bucket.pending += 1
+    } else {
+      const value = transaction.quantity * transaction.price * rate
+      if (transaction.transaction_type === 'SELL') bucket.sells += value
+      else bucket.buys += value
+    }
+    byMonth.set(month, bucket)
+  }
+
+  const months = [...byMonth.keys()].sort()
+  if (months.length === 0) return []
+
+  const [firstYear, firstMonth] = months[0].split('-').map(Number)
+  const [lastYear, lastMonth] = months[months.length - 1].split('-').map(Number)
+  const result: MonthlyMovement[] = []
+
+  for (let year = firstYear, month = firstMonth; year < lastYear || (year === lastYear && month <= lastMonth); ) {
+    const key = `${year}-${String(month).padStart(2, '0')}`
+    const bucket = byMonth.get(key) ?? { buys: 0, sells: 0, pending: 0 }
+    result.push({
+      date: new Date(`${key}-01T12:00:00-03:00`),
+      buys: Math.round(bucket.buys * 100) / 100,
+      sells: Math.round(bucket.sells * 100) / 100,
+      pending: bucket.pending,
+    })
+    month += 1
+    if (month > 12) {
+      month = 1
+      year += 1
+    }
+  }
+
+  return result
 }

@@ -3,26 +3,47 @@ import type { ChangeEvent } from 'react'
 import { Button, Field, Icon, Panel, Popover, SelectField } from '../components/ui'
 import { api } from '../lib/api'
 import { formatMoney, formatQuantity, formatUsdMoney } from '../lib/format'
+import { DIVIDEND_KIND_LABELS, dividendBreakdown } from '../lib/market'
 import {
+  downloadPortfolio,
   downloadTemplate,
-  downloadTransactions,
   EMPTY_EXPORT_FILTERS,
   filterExportRows,
+  filterReceivableRows,
   parseImportFile,
   toCreateTransactionInput,
 } from '../lib/spreadsheet'
-import type { ExportFilters, ExportRow, ImportFormat, ParsedImportRow } from '../lib/spreadsheet'
+import type {
+  ExportFilters,
+  ExportRow,
+  ImportFormat,
+  ParsedImportRow,
+  ReceivableExportRow,
+} from '../lib/spreadsheet'
 import { ASSET_TYPE_ORDER, assetTypeLabel, isUsdAsset } from '../types'
-import type { Transaction } from '../types'
+import type { ExchangeRates, MarketDividend, Transaction } from '../types'
 
 interface DataTransferProps {
   walletId: string
   transactions: Transaction[]
+  dividends: MarketDividend[]
+  rates: ExchangeRates
+  spotRate: number | undefined
+  now: Date
   onImported: () => void
   onError: (cause: unknown) => void
 }
 
-export function DataTransfer({ walletId, transactions, onImported, onError }: DataTransferProps) {
+export function DataTransfer({
+  walletId,
+  transactions,
+  dividends,
+  rates,
+  spotRate,
+  now,
+  onImported,
+  onError,
+}: DataTransferProps) {
   const [fileName, setFileName] = useState('')
   const [rows, setRows] = useState<ParsedImportRow[]>([])
   const [missingHeaders, setMissingHeaders] = useState<string[]>([])
@@ -52,6 +73,30 @@ export function DataTransfer({ walletId, transactions, onImported, onError }: Da
   const exportRows = useMemo(
     () => filterExportRows(allExportRows, exportFilters),
     [allExportRows, exportFilters],
+  )
+  // Todos os proventos recebidos, com a quantidade na data-com, em reais.
+  const allReceivableRows = useMemo<ReceivableExportRow[]>(
+    () =>
+      dividendBreakdown(dividends, transactions, rates, spotRate, { start: '', end: '' }, now)
+        .payments.map((payment): ReceivableExportRow => ({
+          data_pagamento: payment.paymentDate,
+          data_com: payment.recordDate,
+          ativo: payment.symbol,
+          classe: payment.assetType === 'UNKNOWN' ? 'Outros' : assetTypeLabel(payment.assetType),
+          tipo: DIVIDEND_KIND_LABELS[payment.kind],
+          quantidade: payment.quantity,
+          valor_por_cota: Math.round(payment.perShare * 1e8) / 1e8,
+          moeda_origem: payment.kind === 'EXTERIOR' ? 'USD' : 'BRL',
+          bruto: payment.gross,
+          ir_retido: payment.withheld,
+          liquido: payment.net,
+        }))
+        .sort((a, b) => a.data_pagamento.localeCompare(b.data_pagamento)),
+    [dividends, transactions, rates, spotRate, now],
+  )
+  const receivableRows = useMemo(
+    () => filterReceivableRows(allReceivableRows, exportFilters),
+    [allReceivableRows, exportFilters],
   )
   const invalidPeriod =
     exportFilters.dateFrom.length > 0 &&
@@ -138,7 +183,7 @@ export function DataTransfer({ walletId, transactions, onImported, onError }: Da
   function handleExport(format: ImportFormat) {
     if (exportRows.length === 0 || invalidPeriod) return
     const date = new Date().toLocaleDateString('sv-SE')
-    void downloadTransactions(exportRows, format, `portfy-movimentacoes-${date}`).catch(onError)
+    void downloadPortfolio(exportRows, receivableRows, format, `portfy-${date}`).catch(onError)
   }
 
   const activeFilters = countActiveFilters(exportFilters)
@@ -497,6 +542,18 @@ export function DataTransfer({ walletId, transactions, onImported, onError }: Da
             </Button>
           </div>
         </div>
+
+        <p className="field-hint transfer-receivables-hint" data-field="export-receivables">
+          {receivableRows.length > 0 ? (
+            <>
+              Inclui <span className="num">{receivableRows.length}</span>{' '}
+              {receivableRows.length === 1 ? 'recebível' : 'recebíveis'}, em abas próprias no Excel
+              ou num segundo arquivo CSV.
+            </>
+          ) : (
+            'Nenhum recebível nesse período para incluir no arquivo.'
+          )}
+        </p>
 
         <div className="transfer-section-head">
           <p className="transfer-section-title">Prévia da exportação</p>

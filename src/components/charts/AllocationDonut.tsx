@@ -12,6 +12,8 @@ export interface DonutGroup {
 
 const CENTER = 90
 const RADIUS = 68
+// Borda de cima do anel (raio + metade da espessura em foco), em % da altura.
+const RING_TOP_PERCENT = ((CENTER - RADIUS - 11) / (CENTER * 2)) * 100
 const shareFormatter = new Intl.NumberFormat('pt-BR', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -134,7 +136,8 @@ export function AllocationDonut({
     setHovered(exact ?? closest)
     setPointer({
       left: Math.min(88, Math.max(12, ((event.clientX - rect.left) / rect.width) * 100)),
-      top: Math.min(100, Math.max(35, ((event.clientY - rect.top) / rect.height) * 100)),
+      // Sempre acima do anel, para não cobrir a fatia nem o total no centro.
+      top: RING_TOP_PERCENT,
     })
   }
 
@@ -148,6 +151,7 @@ export function AllocationDonut({
           aria-label={description}
           onMouseMove={handleMove}
           onMouseLeave={() => setHovered(null)}
+          data-hovering={hovered !== null || undefined}
         >
           <circle className="donut-track" cx={CENTER} cy={CENTER} r={RADIUS} />
           {segments.map((segment) =>
@@ -155,6 +159,7 @@ export function AllocationDonut({
               <path
                 key={segment.type}
                 className="donut-segment"
+                data-active={hovered?.type === segment.type || undefined}
                 d={segment.path}
                 pathLength={100}
                 stroke={segment.color}
@@ -189,7 +194,7 @@ export function AllocationDonut({
 
       <ul className="donut-legend">
         {legendSegments.map((segment) => (
-          <li key={segment.type}>
+          <li key={segment.type} data-active={hovered?.type === segment.type || undefined}>
             <span className="donut-swatch" style={{ background: segment.color }} aria-hidden="true" />
             <span className="donut-label">{segment.label}</span>
             <span className="donut-value num">{formatMoney(segment.total)}</span>

@@ -6,6 +6,7 @@ import type {
   Indexer,
   LoginResponse,
   MarketDividendResponse,
+  MarketHistoryResponse,
   MarketQuote,
   MarketQuoteResponse,
   Position,
@@ -22,6 +23,7 @@ const usdBrlCache = new Map<string, number>()
 const tickerCache = new Map<string, TickerSuggestion[]>()
 const quoteCache = new Map<string, MarketQuote>()
 const dividendCache = new Map<string, MarketDividendResponse>()
+const historyCache = new Map<string, MarketHistoryResponse>()
 const indexerCache = new Map<string, IndexerSeriesResponse>()
 
 export class ApiError extends Error {
@@ -215,6 +217,24 @@ export const api = {
     const params = new URLSearchParams({ symbols: unique.join(','), startDate, endDate })
     const payload = await request<MarketDividendResponse>(`/market/dividends?${params}`, { signal })
     dividendCache.set(key, payload)
+    return payload
+  },
+
+  async listMarketHistory(
+    symbols: string[],
+    startDate: string,
+    signal?: AbortSignal,
+  ): Promise<MarketHistoryResponse> {
+    const unique = [...new Set(symbols.map((symbol) => symbol.trim().toLocaleUpperCase('pt-BR')).filter(Boolean))].sort()
+    const key = `${startDate}|${unique.join(',')}`
+    const cached = historyCache.get(key)
+    if (cached) {
+      return cached
+    }
+
+    const params = new URLSearchParams({ symbols: unique.join(','), startDate })
+    const payload = await request<MarketHistoryResponse>(`/market/history?${params}`, { signal })
+    historyCache.set(key, payload)
     return payload
   },
 
