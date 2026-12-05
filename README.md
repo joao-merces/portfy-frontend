@@ -64,6 +64,8 @@ O app usa rotas por hash. Caminhos sem `#` são reescritos para o formato de has
 | `#/login` | Login |
 | `#/register` | Cadastro |
 | `#/dashboard` | Visão geral |
+| `#/dashboard/positions` | Posições (distribuição por ativo, setor, segmento e exposição) |
+| `#/dashboard/performance` | Rentabilidade (carteira comparada a CDI, IPCA, Ibovespa, IFIX, IDIV, IVVB11 e IVV) |
 | `#/dashboard/income` | Recebíveis (dividendos, JCP e rendimentos) |
 | `#/dashboard/assets` | Ativos |
 | `#/dashboard/transactions` | Movimentações |

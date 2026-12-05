@@ -13,9 +13,14 @@ import type { IndexerSeries } from '../lib/fixedIncome'
 import { ratesReadyFor, toBrlPositions, toBrlTransactions } from '../lib/portfolio'
 import { navigate } from '../lib/router'
 import type { Tab } from '../lib/router'
-import { isFixedIncome } from '../types'
+import { BENCHMARK_HISTORY_SYMBOLS } from '../lib/benchmarks'
+import { portfolioValuation } from '../lib/performance'
+import { INDEXERS, isFixedIncome } from '../types'
 import type {
+  AssetProfile,
   ExchangeRates,
+  Indexer,
+  IndexerPoint,
   MarketDividend,
   MarketQuote,
   MonthlyHistory,
@@ -28,11 +33,21 @@ import { DataTransfer } from './DataTransfer'
 import { Dividends } from './Dividends'
 import { Movements } from './Movements'
 import { Overview, OverviewSkeleton } from './Overview'
+import { Performance } from './Performance'
+import { Positions } from './Positions'
 
 const PAGE_COPY: Record<Tab, { title: string; subtitle: string }> = {
   overview: {
     title: 'Visão geral',
     subtitle: 'Aplicações, saldo e distribuição da carteira selecionada.',
+  },
+  positions: {
+    title: 'Posições',
+    subtitle: 'Como a carteira está dividida: por classe, ativo, setor, segmento e exposição ao exterior.',
+  },
+  performance: {
+    title: 'Rentabilidade',
+    subtitle: 'A carteira comparada ao CDI, à inflação e aos principais índices, ao longo do tempo.',
   },
   dividends: {
     title: 'Recebíveis',
@@ -64,6 +79,11 @@ export function Dashboard({ tab }: { tab: Tab }) {
   const [dividendsUnavailable, setDividendsUnavailable] = useState<string[]>([])
   const [priceHistory, setPriceHistory] = useState<Record<string, MonthlyHistory>>({})
   const [indexerSeries, setIndexerSeries] = useState<IndexerSeries>({})
+  const [profiles, setProfiles] = useState<Record<string, AssetProfile>>({})
+  const [profilesLoading, setProfilesLoading] = useState(false)
+  const [benchmarkHistory, setBenchmarkHistory] = useState<Record<string, MonthlyHistory>>({})
+  const [benchmarkIndexers, setBenchmarkIndexers] = useState<IndexerSeries>({})
+  const [benchmarksLoading, setBenchmarksLoading] = useState(false)
   const [spotRate, setSpotRate] = useState<number | undefined>(undefined)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [error, setError] = useState('')
@@ -306,6 +326,91 @@ export function Dashboard({ tab }: { tab: Tab }) {
     }
   }, [fixedRanges])
 
+  // Setor e nome dos ativos, só quando a aba Posições abre.
+  const profileSymbols = useMemo(
+    () =>
+      [
+        ...new Set(
+          positions
+            .filter(
+              (position) =>
+                position.quantity > 0 &&
+                !isFixedIncome(position.asset_type) &&
+                position.asset_type !== 'CRYPTO',
+            )
+            .map((position) => marketSymbolForAsset(position.asset_name)),
+        ),
+      ].sort(),
+    [positions],
+  )
+  useEffect(() => {
+    if (tab !== 'positions' || profileSymbols.length === 0) return
+    let active = true
+    const controller = new AbortController()
+    Promise.resolve().then(() => {
+      if (active) setProfilesLoading(true)
+    })
+    api
+      .listMarketProfiles(profileSymbols, controller.signal)
+      .then((data) => {
+        if (active) setProfiles(data.profiles)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setProfilesLoading(false)
+      })
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [tab, profileSymbols])
+
+  // Índices de comparação, só quando a aba Rentabilidade abre. O histórico
+  // começa um mês antes da carteira, para servir de base ao primeiro mês.
+  const firstMonth = useMemo(
+    () =>
+      transactions.reduce(
+        (earliest, item) => (item.transaction_date.slice(0, 7) < earliest ? item.transaction_date.slice(0, 7) : earliest),
+        todayKey.slice(0, 7),
+      ),
+    [transactions, todayKey],
+  )
+  useEffect(() => {
+    if (tab !== 'performance' || transactions.length === 0) return
+    let active = true
+    const controller = new AbortController()
+    const [year, month] = firstMonth.split('-').map(Number)
+    const before = new Date(year, month - 2, 1)
+    const historyStart = `${before.getFullYear()}-${String(before.getMonth() + 1).padStart(2, '0')}-01`
+    const indexerStart = `${firstMonth}-01`
+
+    Promise.resolve().then(() => {
+      if (active) setBenchmarksLoading(true)
+    })
+    Promise.all([
+      api.listMarketHistory(BENCHMARK_HISTORY_SYMBOLS, historyStart, controller.signal).catch(() => null),
+      ...INDEXERS.map((indexer) =>
+        api
+          .listIndexerSeries(indexer, indexerStart, todayKey, controller.signal)
+          .then((data) => [indexer, data.points] as const)
+          .catch(() => null),
+      ),
+    ]).then(([history, ...series]) => {
+      if (!active) return
+      setBenchmarkHistory(history && 'history' in history ? history.history : {})
+      setBenchmarkIndexers(
+        Object.fromEntries(
+          series.filter((entry): entry is readonly [Indexer, IndexerPoint[]] => Array.isArray(entry)),
+        ),
+      )
+      setBenchmarksLoading(false)
+    })
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [tab, firstMonth, todayKey, transactions.length])
+
   const brlTransactions = useMemo(
     () => toBrlTransactions(transactions, rates),
     [transactions, rates],
@@ -313,6 +418,14 @@ export function Dashboard({ tab }: { tab: Tab }) {
   const brlPositions = useMemo(
     () => toBrlPositions(positions, transactions, rates),
     [positions, transactions, rates],
+  )
+  // Posições abertas com valor de mercado de hoje (renda fixa corrigida).
+  const holdings = useMemo(
+    () =>
+      tab === 'positions'
+        ? portfolioValuation(brlTransactions, priceHistory, quotes, spotRate, visibleIndexerSeries, now).holdings
+        : [],
+    [tab, brlTransactions, priceHistory, quotes, spotRate, visibleIndexerSeries, now],
   )
   const readyForOverview = useMemo(
     () => ratesReadyFor(transactions, rates) && !quotesLoading,
@@ -372,7 +485,7 @@ export function Dashboard({ tab }: { tab: Tab }) {
 
       <main
         className={
-          tab === 'overview'
+          tab === 'overview' || tab === 'positions' || tab === 'performance'
             ? 'content content--overview'
             : tab === 'transfer'
               ? 'content content--transfer'
@@ -403,7 +516,7 @@ export function Dashboard({ tab }: { tab: Tab }) {
         </div>
 
         {status === 'loading' &&
-          (tab === 'overview' ? (
+          (tab === 'overview' || tab === 'positions' || tab === 'performance' ? (
             <OverviewSkeleton />
           ) : (
             <p className="loading">Carregando carteira…</p>
@@ -420,9 +533,39 @@ export function Dashboard({ tab }: { tab: Tab }) {
                 quotes={quotes}
                 priceHistory={priceHistory}
                 spotRate={spotRate}
+                indexerSeries={visibleIndexerSeries}
                 dividends={dividends}
                 rates={rates}
                 now={now}
+              />
+            ) : (
+              <OverviewSkeleton />
+            )
+          ) : tab === 'positions' ? (
+            readyForOverview ? (
+              <Positions
+                holdings={holdings}
+                profiles={profiles}
+                profilesLoading={profilesLoading}
+                transactions={transactions}
+              />
+            ) : (
+              <OverviewSkeleton />
+            )
+          ) : tab === 'performance' ? (
+            readyForOverview ? (
+              <Performance
+                transactions={brlTransactions}
+                priceHistory={priceHistory}
+                quotes={quotes}
+                spotRate={spotRate}
+                indexerSeries={visibleIndexerSeries}
+                dividends={dividends}
+                rates={rates}
+                now={now}
+                benchmarkHistory={benchmarkHistory}
+                benchmarkIndexers={benchmarkIndexers}
+                benchmarksLoading={benchmarksLoading}
               />
             ) : (
               <OverviewSkeleton />

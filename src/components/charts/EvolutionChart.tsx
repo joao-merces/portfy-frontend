@@ -90,7 +90,7 @@ export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
     const container = root.current
     scope.current = createScope({ root }).add(() => {
       if (hasLine) {
-        const [drawable] = svg.createDrawable(
+        const drawable = svg.createDrawable(
           container.querySelectorAll<SVGPathElement>('.evolution-invested-line, .evolution-market-line'),
         )
         animate(drawable, {

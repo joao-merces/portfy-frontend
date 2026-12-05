@@ -4,11 +4,13 @@ interface ChartYAxisProps {
   ticks: number[]
   yFor: (value: number) => number
   height: number
+  /** Formato dos rótulos; padrão: dinheiro compacto. */
+  format?: (value: number) => string
 }
 
 /** Rótulos do eixo Y alinhados às linhas de grade do SVG. */
-export function ChartYAxis({ ticks, yFor, height }: ChartYAxisProps) {
-  const labels = ticks.map((tick) => ({ tick, label: formatAxisMoney(tick) }))
+export function ChartYAxis({ ticks, yFor, height, format = formatAxisMoney }: ChartYAxisProps) {
+  const labels = ticks.map((tick) => ({ tick, label: format(tick) }))
 
   return (
     <div className="chart-y-axis num" aria-hidden="true">

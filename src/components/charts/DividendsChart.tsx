@@ -89,7 +89,7 @@ export function DividendsChart({
         return
       }
 
-      const [drawable] = svg.createDrawable(container.querySelectorAll<SVGPathElement>('.dividend-line'))
+      const drawable = svg.createDrawable(container.querySelectorAll<SVGPathElement>('.dividend-line'))
       animate(drawable, { draw: ['0 0', '0 1'], duration: 1200, ease: 'inOutQuad' })
       animate(container.querySelectorAll('.dividend-line'), {
         opacity: [0, 1],

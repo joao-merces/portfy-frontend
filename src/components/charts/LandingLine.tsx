@@ -23,7 +23,7 @@ export function LandingLine() {
 
     const container = root.current
     scope.current = createScope({ root }).add(() => {
-      const [drawable] = svg.createDrawable(container.querySelectorAll<SVGPathElement>('.hero-line'))
+      const drawable = svg.createDrawable(container.querySelectorAll<SVGPathElement>('.hero-line'))
 
       animate(drawable, {
         draw: ['0 0', '0 1'],
