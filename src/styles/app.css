@@ -2987,3 +2987,274 @@ html[data-ui='cards']:has(.content--overview),
 html[data-ui='cards']:has(.content--overview) body {
   overflow: hidden;
 }
+
+/* Seções seguidas nas abas Posições e Rentabilidade. */
+.page-section {
+  margin-top: var(--space-7);
+}
+
+html[data-ui='cards'] .content--overview .page-section {
+  margin-top: var(--space-6);
+}
+
+/* Resumo de desempenho (Visão geral e Rentabilidade). */
+.performance-summary {
+  display: grid;
+  grid-template-columns: minmax(14rem, 1fr) minmax(0, 2.2fr);
+  align-items: end;
+  gap: var(--space-5) var(--space-7);
+}
+
+.performance-summary:has(> :only-child) {
+  grid-template-columns: 1fr;
+}
+
+.performance-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-5);
+  margin: 0;
+}
+
+.performance-figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--rule);
+}
+
+.performance-figure--gain {
+  border-left-color: var(--gain);
+}
+
+.performance-figure--loss {
+  border-left-color: var(--loss);
+}
+
+.performance-figure dt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.performance-figure dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem var(--space-2);
+  margin: 0;
+  font-size: var(--step-2);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.performance-figure--gain dd > .num:first-child {
+  color: var(--gain);
+}
+
+.performance-figure--loss dd > .num:first-child {
+  color: var(--loss);
+}
+
+.performance-percent {
+  color: var(--muted);
+  font-size: var(--step--1);
+  letter-spacing: normal;
+}
+
+.performance-figure--gain .performance-percent {
+  color: var(--gain);
+}
+
+.performance-figure--loss .performance-percent {
+  color: var(--loss);
+}
+
+.performance-returns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+}
+
+.performance-returns > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.performance-returns small {
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: normal;
+}
+
+.performance-link {
+  grid-column: 1 / -1;
+  justify-self: end;
+  color: var(--muted);
+  font-size: var(--step--1);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.performance-link:hover {
+  color: var(--ink);
+}
+
+/* Aba Posições: grade de roscas. */
+.positions-total {
+  margin-bottom: var(--space-5);
+}
+
+.positions-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-6) var(--space-7);
+}
+
+/* Largura de uma coluna de uma grade de 4: o mesmo tamanho com 1, 2, 3 ou 4 gráficos. */
+.positions-chart {
+  flex: 0 1 calc((100% - 3 * var(--space-7)) / 4);
+  min-width: 13rem;
+  margin: 0;
+}
+
+/* Legenda mostra 5 ativos; o resto aparece rolando. */
+.positions-chart .donut-legend {
+  max-height: calc(5 * 1.5em + 4 * var(--space-2));
+  padding-right: var(--space-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Chrome, Edge e Firefox: barra fina na cor da linha, mais escura no hover. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.positions-chart .donut-legend:hover {
+  scrollbar-color: var(--muted) transparent;
+}
+
+/* Safari (não tem scrollbar-color). */
+.positions-chart .donut-legend::-webkit-scrollbar {
+  width: 6px;
+}
+
+.positions-chart .donut-legend::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.positions-chart .donut-legend::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--rule);
+}
+
+.positions-chart .donut-legend:hover::-webkit-scrollbar-thumb {
+  background: var(--muted);
+}
+
+.positions-chart-title {
+  margin-bottom: var(--space-4);
+  color: var(--muted);
+  font-size: var(--step--1);
+  text-align: center;
+}
+
+/* Aba Rentabilidade: índices e linhas de comparação. */
+.benchmark-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.benchmark-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.3rem 0.7rem;
+  border: var(--rule-width) solid var(--rule);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--step--1);
+  cursor: pointer;
+}
+
+.benchmark-chip i {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  opacity: 0.35;
+}
+
+.benchmark-chip[aria-pressed='true'],
+.benchmark-chip--fixed {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.benchmark-chip[aria-pressed='true'] i,
+.benchmark-chip--fixed i {
+  opacity: 1;
+}
+
+.benchmark-chip--fixed {
+  cursor: default;
+}
+
+.benchmark-chip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.benchmark-swatch {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: var(--space-2);
+  border-radius: 50%;
+}
+
+.benchmark-description {
+  font-size: var(--step--1);
+}
+
+.comparison-line {
+  stroke-width: 1.75;
+  opacity: 0.9;
+}
+
+.comparison-line--primary {
+  stroke-width: 3.25;
+  opacity: 1;
+}
+
+.comparison-dot {
+  stroke: var(--paper);
+  stroke-width: 1.5;
+}
+
+.monthly-returns th,
+.monthly-returns td {
+  padding-inline: var(--space-2);
+  white-space: nowrap;
+}
+
+.monthly-returns-year {
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .performance-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .performance-figures {
+    grid-template-columns: 1fr;
+  }
+}

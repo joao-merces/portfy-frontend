@@ -145,6 +145,19 @@ export interface MarketHistoryResponse {
   unavailable: string[]
 }
 
+/** Setor e nome de um ativo, para agrupar a carteira. */
+export interface AssetProfile {
+  name?: string
+  sector?: string
+  industry?: string
+  country?: string
+}
+
+export interface MarketProfileResponse {
+  profiles: Record<string, AssetProfile>
+  unavailable: string[]
+}
+
 export interface IndexerPoint {
   date: string
   value: number

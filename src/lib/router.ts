@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-export type Tab = 'overview' | 'dividends' | 'assets' | 'movements' | 'transfer'
+export type Tab = 'overview' | 'positions' | 'performance' | 'dividends' | 'assets' | 'movements' | 'transfer'
 export type SettingsSection = 'account' | 'personalization'
 export type Route =
   | { name: 'landing' }
@@ -28,6 +28,8 @@ export function navigate(path: string): void {
 
 const TAB_PATHS: Readonly<Record<Tab, string>> = {
   overview: 'dashboard',
+  positions: 'dashboard/positions',
+  performance: 'dashboard/performance',
   dividends: 'dashboard/income',
   assets: 'dashboard/assets',
   movements: 'dashboard/transactions',
@@ -41,6 +43,8 @@ const SETTINGS_PATHS: Readonly<Record<SettingsSection, string>> = {
 
 // Endereços antigos, em português, continuam abrindo a mesma tela.
 const LEGACY_PATHS: Readonly<Record<string, Route>> = {
+  'dashboard/posicoes': { name: 'dashboard', tab: 'positions' },
+  'dashboard/rentabilidade': { name: 'dashboard', tab: 'performance' },
   'dashboard/recebiveis': { name: 'dashboard', tab: 'dividends' },
   'dashboard/dividendos': { name: 'dashboard', tab: 'dividends' },
   'dashboard/ativos': { name: 'dashboard', tab: 'assets' },

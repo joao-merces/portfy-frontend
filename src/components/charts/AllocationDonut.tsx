@@ -39,6 +39,13 @@ function polar(angle: number): { x: number; y: number } {
 }
 
 function arcPath(start: number, end: number): string {
+  // Um arco SVG com início e fim no mesmo ponto não desenha nada: a volta
+  // inteira (um item só) vira dois meios-arcos.
+  if (end - start >= 359.99) {
+    const top = polar(0)
+    const bottom = polar(180)
+    return `M ${top.x.toFixed(2)} ${top.y.toFixed(2)} A ${RADIUS} ${RADIUS} 0 1 1 ${bottom.x.toFixed(2)} ${bottom.y.toFixed(2)} A ${RADIUS} ${RADIUS} 0 1 1 ${top.x.toFixed(2)} ${top.y.toFixed(2)}`
+  }
   const from = polar(end)
   const to = polar(start)
   const large = end - start > 180 ? 1 : 0
@@ -79,7 +86,7 @@ export function AllocationDonut({
               label: group.label,
               total: group.total,
               percent,
-              color: `var(--chart-${(index % 6) + 1})`,
+              color: `var(--chart-${(index % 8) + 1})`,
               start,
               end,
               path: end > start ? arcPath(start, end) : '',

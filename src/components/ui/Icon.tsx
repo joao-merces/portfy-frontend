@@ -7,6 +7,8 @@ import {
   ArrowUpFromLine,
   ChartLine,
   ChartNoAxesColumn,
+  ChartPie,
+  ChartSpline,
   Check,
   ChevronDown,
   CircleDollarSign,
@@ -53,6 +55,8 @@ export type IconName =
   | 'sortDesc'
   | 'sortNone'
   | 'help'
+  | 'positions'
+  | 'performance'
 
 const ICONS: Readonly<Record<IconName, LucideIcon>> = {
   overview: LayoutGrid,
@@ -80,6 +84,8 @@ const ICONS: Readonly<Record<IconName, LucideIcon>> = {
   sortDesc: ArrowDown,
   sortNone: ArrowUpDown,
   help: CircleHelp,
+  positions: ChartPie,
+  performance: ChartSpline,
 }
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {

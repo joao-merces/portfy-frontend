@@ -2,20 +2,31 @@ import { useMemo, useState } from 'react'
 import { AllocationDonut } from '../components/charts/AllocationDonut'
 import { EvolutionBarChart } from '../components/charts/EvolutionBarChart'
 import { EvolutionChart } from '../components/charts/EvolutionChart'
-import { ALL_CLASSES, DonutFilter, EmptyState, Icon, Panel, PeriodFilter, Stat } from '../components/ui'
+import type { ReactNode } from 'react'
+import { ALL_CLASSES, DonutFilter, EmptyState, Icon, InfoTip, Panel, PeriodFilter, Stat } from '../components/ui'
 import { donutByAsset } from '../lib/donut'
 import { readChartType, saveChartType } from '../lib/chartPreference'
 import type { ChartType } from '../lib/chartPreference'
-import { formatAssetName, formatDate, formatMoney, formatSignedPercent } from '../lib/format'
-import { capitalGain, dividendTotal, portfolioEvolution } from '../lib/market'
+import {
+  formatAssetName,
+  formatDate,
+  formatMoney,
+  formatMonthYear,
+  formatSignedPercent,
+} from '../lib/format'
+import type { IndexerSeries } from '../lib/fixedIncome'
+import { dividendTotal } from '../lib/market'
+import type { MarketEvolutionPoint } from '../lib/market'
+import { monthKey, returnSince } from '../lib/performance'
 import {
   periodStart,
   filterTransactionsByEvolutionPeriod,
   groupPositions,
-  portfolioBalance,
   totalApplied,
 } from '../lib/portfolio'
 import type { PeriodKey } from '../lib/portfolio'
+import { tabHref } from '../lib/router'
+import { usePortfolioPerformance } from '../lib/usePortfolioPerformance'
 import type {
   ExchangeRates,
   MarketDividend,
@@ -44,7 +55,7 @@ export function OverviewSkeleton() {
         </div>
       </div>
       <div className="stats stats--market">
-        {Array.from({ length: 5 }).map((_, index) => (
+        {Array.from({ length: 4 }).map((_, index) => (
           <div className="stat skeleton-panel skeleton-stat" key={index}>
             <span className="skeleton-line skeleton-line--label" />
             <span className="skeleton-line skeleton-line--value" />
@@ -61,6 +72,7 @@ export function Overview({
   quotes,
   priceHistory,
   spotRate,
+  indexerSeries,
   dividends,
   rates,
   now,
@@ -70,6 +82,7 @@ export function Overview({
   quotes: Record<string, MarketQuote>
   priceHistory: Record<string, MonthlyHistory>
   spotRate: number | undefined
+  indexerSeries: IndexerSeries
   dividends: MarketDividend[]
   rates: ExchangeRates
   now: Date
@@ -87,17 +100,35 @@ export function Overview({
     [transactions, period, now],
   )
   const applied = useMemo(() => totalApplied(filtered), [filtered])
-  const balance = useMemo(() => portfolioBalance(positions), [positions])
+  const performance = usePortfolioPerformance({
+    transactions,
+    priceHistory,
+    quotes,
+    spotRate,
+    indexerSeries,
+    dividends,
+    rates,
+    now,
+  })
+  const { variation: change, returns, valuation } = performance
   // A evolução usa todo o histórico, para o custo de cada mês incluir o que
   // foi comprado antes; o período só escolhe quais meses aparecem.
-  const evolution = useMemo(
-    () => portfolioEvolution(transactions, priceHistory, quotes, spotRate, now),
-    [transactions, priceHistory, quotes, spotRate, now],
-  )
-  const marketPoints = useMemo(() => {
+  const marketPoints = useMemo<MarketEvolutionPoint[]>(() => {
     const start = periodStart(period, now)
-    return start === null ? evolution : evolution.filter((point) => point.date >= start)
-  }, [evolution, period, now])
+    return valuation.points
+      .filter((point) => start === null || point.date >= start)
+      .map((point) => ({
+        date: point.date,
+        invested: point.invested,
+        value: point.value,
+        gain: Math.round((point.value - point.invested) * 100) / 100,
+        priced: true,
+      }))
+  }, [valuation, period, now])
+  const lastYearStart = periodStart('12m', now)
+  const return12m = returnSince(returns, lastYearStart ? monthKey(lastYearStart) : null)
+  const returnTotal = returnSince(returns, null)
+  const firstMonth = returns[0]?.date
   const groups = useMemo(() => groupPositions(positions), [positions])
   const [donutClass, setDonutClass] = useState(ALL_CLASSES)
   // Se a classe escolhida sumir (outra carteira, tudo vendido), volta para todas.
@@ -118,17 +149,6 @@ export function Overview({
           ),
     [groups, positions, activeDonutClass],
   )
-  const gain = useMemo(
-    () => capitalGain(transactions, quotes, spotRate),
-    [transactions, quotes, spotRate],
-  )
-  // Todos os proventos já recebidos, para a rentabilidade desde o início.
-  const allDividends = useMemo(
-    () => dividendTotal(dividends, transactions, rates, spotRate, { start: '', end: '' }, now),
-    [dividends, transactions, rates, spotRate, now],
-  )
-  const profit = Math.round((gain.total + allDividends) * 100) / 100
-  const profitPercent = gain.bought > 0 ? (profit / gain.bought) * 100 : null
   const dividendValue = useMemo(() => {
     // Últimos 12 meses corridos até hoje.
     const start = new Date(now)
@@ -150,13 +170,73 @@ export function Overview({
   return (
     <>
       <Panel className="overview-summary-panel">
-        <div aria-live="polite">
-          <p className="summary-label">Total aplicado no período</p>
-          <p className="metric-value num">{formatMoney(applied)}</p>
-          <p className="metric-caption">
-            {purchases} {purchases === 1 ? 'compra registrada' : 'compras registradas'} no período
-            selecionado
-          </p>
+        <div className="performance-summary" aria-live="polite">
+          <div className="performance-headline">
+            <p className="summary-label">Patrimônio atual</p>
+            <p className="metric-value num">{formatMoney(change.value)}</p>
+            <p className="metric-caption">
+              Valor de mercado das posições abertas
+              {valuation.missing.length > 0 ? ' (ativos sem cotação entram pelo custo)' : ''}.
+            </p>
+          </div>
+
+          <dl className="performance-figures">
+            <PerformanceFigure
+              term="Valor investido"
+              hint="Quanto custaram as posições que você tem hoje, pelo preço médio (método da Receita). Uma venda tira custo na proporção das cotas vendidas."
+            >
+              <span className="num">{formatMoney(change.invested)}</span>
+            </PerformanceFigure>
+
+            <PerformanceFigure
+              term="Variação"
+              tone={change.amount}
+              hint={
+                <>
+                  Quanto você ganhou de fato com as posições abertas: saldo atual (
+                  <span className="num">{formatMoney(change.value)}</span>) menos o valor investido (
+                  <span className="num">{formatMoney(change.invested)}</span>).
+                  <br />
+                  Não considera dividendos nem o lucro de vendas já feitas.
+                </>
+              }
+            >
+              <span className="num">{formatSignedMoney(change.amount)}</span>
+              <small className="performance-percent num">{formatSignedPercent(change.percent)}</small>
+            </PerformanceFigure>
+
+            <PerformanceFigure
+              term="Rentabilidade"
+              tone={return12m}
+              hint={
+                <>
+                  Rentabilidade ponderada pelo tempo: mede quanto a carteira rendeu sem a distorção
+                  de aportes e retiradas, como as cotas de um fundo.
+                  <br />
+                  A de cada mês é o ganho (valorização + proventos líquidos recebidos) sobre o valor
+                  aplicado, contando cada aporte pelos dias em que ficou investido. Os meses são
+                  encadeados.
+                  <br />
+                  Considera dividendos, JCP e rendimentos. Usa o fechamento de cada mês e a cotação
+                  de agora.
+                </>
+              }
+            >
+              <span className="performance-returns">
+                <span>
+                  <small>12 meses</small>
+                  <span className="num">{formatSignedPercent(return12m)}</span>
+                </span>
+                <span>
+                  <small>Total{firstMonth ? ` (desde ${formatMonthYear(firstMonth)})` : ''}</small>
+                  <span className="num">{formatSignedPercent(returnTotal)}</span>
+                </span>
+              </span>
+            </PerformanceFigure>
+          </dl>
+          <a className="performance-link" href={tabHref('performance')}>
+            Comparar com CDI, Ibovespa e outros índices →
+          </a>
         </div>
       </Panel>
 
@@ -238,78 +318,61 @@ export function Overview({
       </div>
 
       <dl className="stats stats--market">
-        <Stat term="Saldo em carteira" icon="wallet">
-          {formatMoney(balance)}
+        <Stat term="Aportes no período" icon="wallet">
+          {formatMoney(applied)}
+          <small className="stat-detail num">
+            {purchases} {purchases === 1 ? 'compra' : 'compras'}
+          </small>
         </Stat>
         <Stat term="Posições abertas" icon="assets">
-          {positions.length}
+          {positions.filter((position) => position.quantity > 0).length}
         </Stat>
         <Stat term="Última movimentação" icon="clock">
           {latest ? formatDate(latest.transaction_date) : 'Nenhuma no período'}
-        </Stat>
-        <Stat
-          term="Ganho de capital"
-          icon="growth"
-          hint={
-            <>
-              Quanto os preços renderam, sem contar proventos.
-              <br />
-              <strong>Vendas:</strong> (preço de venda − preço médio) × cotas vendidas ={' '}
-              <span className="num">{formatMoney(gain.realized)}</span>
-              <br />
-              <strong>Em carteira:</strong> cotação de hoje × quantidade − custo pelo preço médio ={' '}
-              <span className="num">{formatMoney(gain.unrealized)}</span>
-              <br />
-              Percentual sobre o total já comprado (
-              <span className="num">{formatMoney(gain.bought)}</span>). Preço médio pelo método da
-              Receita. Renda fixa e ativos sem cotação ficam de fora.
-            </>
-          }
-        >
-          {gain.bought > 0 ? (
-            <span className={gain.total >= 0 ? 'cell-buy' : 'cell-sell'}>
-              {formatMoney(gain.total)}{' '}
-              <small className="stat-detail num">{formatSignedPercent(gain.percent)}</small>
-            </span>
-          ) : (
-            'Cotação pendente'
-          )}
-        </Stat>
-        <Stat
-          term="Rentabilidade"
-          icon="growth"
-          hint={
-            <>
-              Ganho de capital mais tudo o que a carteira já recebeu.
-              <br />
-              <span className="num">{formatMoney(gain.total)}</span> de ganho de capital +{' '}
-              <span className="num">{formatMoney(allDividends)}</span> de recebíveis (dividendos,
-              JCP e rendimentos, valores brutos).
-              <br />
-              Percentual sobre o total já comprado (
-              <span className="num">{formatMoney(gain.bought)}</span>).
-            </>
-          }
-        >
-          {gain.bought > 0 ? (
-            <span className={profit >= 0 ? 'cell-buy' : 'cell-sell'}>
-              {formatMoney(profit)}{' '}
-              <small className="stat-detail num">{formatSignedPercent(profitPercent)}</small>
-            </span>
-          ) : (
-            'Cotação pendente'
-          )}
         </Stat>
         <Stat term="Recebíveis (12m)" icon="dividends">
           {formatMoney(dividendValue)}
         </Stat>
       </dl>
-      {gain.missing.length > 0 && (
+      {valuation.missing.length > 0 && (
         <p className="stats-warning" role="note" data-field="quote-missing">
-          Sem cotação para {gain.missing.map(formatAssetName).join(', ')}: fica fora do ganho de
-          capital e da rentabilidade. Confira se o ticker está certo.
+          Sem cotação para {valuation.missing.map(formatAssetName).join(', ')}: entra pelo custo,
+          sem ganho nem perda, na variação e na rentabilidade. Confira se o ticker está certo.
         </p>
       )}
     </>
+  )
+}
+
+function formatSignedMoney(value: number): string {
+  return `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatMoney(Math.abs(value))}`
+}
+
+function PerformanceFigure({
+  term,
+  hint,
+  tone,
+  children,
+}: {
+  term: string
+  hint: ReactNode
+  /** Valor que decide a cor: positivo em verde, negativo em vermelho. */
+  tone?: number | null
+  children: ReactNode
+}) {
+  const toneClass =
+    tone === undefined || tone === null || tone === 0
+      ? ''
+      : tone > 0
+        ? ' performance-figure--gain'
+        : ' performance-figure--loss'
+  return (
+    <div className={`performance-figure${toneClass}`}>
+      <dt>
+        {term}
+        <InfoTip label={`Como ${term.toLocaleLowerCase('pt-BR')} é calculado`}>{hint}</InfoTip>
+      </dt>
+      <dd>{children}</dd>
+    </div>
   )
 }
