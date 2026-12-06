@@ -128,6 +128,7 @@ export function Positions({
         title="Carteira"
         note="Valor de mercado de hoje. Renda fixa corrigida pelo indexador; ativos sem cotação entram pelo custo."
       >
+        <p className="summary-label">Patrimônio total</p>
         <p className="metric-value num positions-total">{formatMoney(total)}</p>
         <PositionGrid charts={overall} />
       </Panel>

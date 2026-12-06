@@ -6,6 +6,8 @@
   --ink: #1b2a32;
   --muted: #68777c;
   --rule: #d4d6d1;
+  --rule-strong: #b9bdb6;
+  --rail-bg: #eeece4;
   --gain: #2f6b5a;
   --loss: #a04538;
   --chart-1: #2f6b5a;
@@ -39,6 +41,19 @@
   --space-8: 4.5rem;
   --rule-width: 1px;
   --focus: var(--gain);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+
+  --ease-brand: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --shadow-xs: 0 1px 2px rgb(27 42 50 / 6%);
+  --shadow-sm: 0 1px 2px rgb(27 42 50 / 6%), 0 8px 20px -14px rgb(27 42 50 / 22%);
+  --shadow-md: 0 2px 6px rgb(27 42 50 / 8%), 0 18px 38px -22px rgb(27 42 50 / 30%);
+  --shadow-lg: 0 24px 60px -28px rgb(27 42 50 / 42%);
 }
 
 html[data-theme='dark'] {
@@ -49,9 +64,16 @@ html[data-theme='dark'] {
   --ink: #e8e9e2;
   --muted: #94a2a6;
   --rule: #2c3a40;
+  --rule-strong: #3b4c53;
+  --rail-bg: #101a20;
   --gain: #62b49d;
   --loss: #d98070;
   --focus: #62b49d;
+
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 30%);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 20px -14px rgb(0 0 0 / 55%);
+  --shadow-md: 0 2px 6px rgb(0 0 0 / 32%), 0 18px 38px -22px rgb(0 0 0 / 65%);
+  --shadow-lg: 0 24px 60px -28px rgb(0 0 0 / 75%);
   --chart-1: #62b49d;
   --chart-2: #d98070;
   --chart-3: #94a2a6;

@@ -40,13 +40,47 @@ function byDateDesc(a: Transaction, b: Transaction): number {
   return new Date(b.transaction_date).getTime() - new Date(a.transaction_date).getTime()
 }
 
-export function totalApplied(transactions: Transaction[]): number {
-  return transactions.reduce((sum, item) => {
-    if (item.transaction_type === 'BUY') {
-      return sum + item.quantity * item.price
+export interface ContributionSummary {
+  /** Compras no período, pelo valor pago. */
+  bought: number
+  /** Vendas no período, pelo valor recebido. */
+  sold: number
+  /** bought − sold: dinheiro que ficou aplicado no período. */
+  net: number
+  purchases: number
+  sales: number
+}
+
+/**
+ * Aportes líquidos do período: o que foi comprado menos o que foi vendido.
+ * Não confundir com o valor investido (custo das posições abertas): uma venda
+ * devolve dinheiro e zera parte do custo, então só o líquido se aproxima do
+ * que continua aplicado.
+ */
+export function contributionSummary(transactions: Transaction[]): ContributionSummary {
+  let bought = 0
+  let sold = 0
+  let purchases = 0
+  let sales = 0
+
+  for (const item of transactions) {
+    const amount = item.quantity * item.price
+    if (item.transaction_type === 'SELL') {
+      sold += amount
+      sales += 1
+    } else {
+      bought += amount
+      purchases += 1
     }
-    return sum
-  }, 0)
+  }
+
+  return {
+    bought: round(bought),
+    sold: round(sold),
+    net: round(bought - sold),
+    purchases,
+    sales,
+  }
 }
 
 export function portfolioBalance(positions: Position[]): number {
@@ -185,22 +219,23 @@ export function periodStart(period: PeriodKey, now: Date): Date | null {
   return new Date(now.getFullYear(), now.getMonth() - (months - 1), 1)
 }
 
+/**
+ * Transações do mesmo intervalo do gráfico de evolução: do primeiro mês do
+ * período (inclusive) até hoje. Usa `periodStart`, para o cartão de aportes e
+ * as barras cobrirem exatamente os mesmos meses.
+ */
 export function filterTransactionsByEvolutionPeriod(
   transactions: Transaction[],
   period: PeriodKey,
   now: Date = new Date(),
 ): Transaction[] {
-  if (period === 'all') {
+  const start = periodStart(period, now)
+  if (start === null) {
     return transactions
   }
 
-  const months = period === '3m' ? 3 : period === '12m' ? 12 : 60
-  const start = new Date(now)
-  start.setHours(0, 0, 0, 0)
-  start.setMonth(start.getMonth() - months)
-
-  const threshold = start.getTime()
-  return transactions.filter((item) => new Date(item.transaction_date).getTime() >= threshold)
+  const threshold = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-01`
+  return transactions.filter((item) => dateKey(item.transaction_date) >= threshold)
 }
 
 export function groupPositions(positions: Position[]): AssetGroup[] {
@@ -300,4 +335,8 @@ export function monthlyMovements(transactions: Transaction[], rates: ExchangeRat
   }
 
   return result
+}
+
+function round(value: number): number {
+  return Math.round(value * 100) / 100
 }

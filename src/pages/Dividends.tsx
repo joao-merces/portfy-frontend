@@ -142,7 +142,19 @@ export function Dividends({
       )}
 
       <Panel>
-        <p className="metric-value num">{formatMoney(total)}</p>
+        <p className="summary-label">Recebido líquido no período</p>
+        <p className="metric-value num">{formatMoney(net)}</p>
+        <p className="metric-caption">
+          Bruto de <span className="num">{formatMoney(total)}</span>
+          {withheld > 0 ? (
+            <>
+              {' '}
+              e <span className="num">{formatMoney(withheld)}</span> de IR retido na fonte.
+            </>
+          ) : (
+            '. Sem IR retido na fonte.'
+          )}
+        </p>
       </Panel>
 
       <Panel

@@ -3258,3 +3258,258 @@ html[data-ui='cards'] .content--overview .page-section {
     grid-template-columns: 1fr;
   }
 }
+
+/* Refinos visuais no modo cartões: superfícies, navegação, formas e tabelas. */
+html[data-ui='cards'] .page-title {
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+
+html[data-ui='cards'] .group-title {
+  font-weight: 600;
+}
+
+html[data-ui='cards'] .rail {
+  background: var(--rail-bg);
+}
+
+html[data-ui='cards'] .rail-brand {
+  padding: 0 0.4rem;
+}
+
+html[data-ui='cards'] .rail-link {
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.8rem;
+  transition: color 160ms var(--ease-brand), background-color 160ms var(--ease-brand);
+}
+
+html[data-ui='cards'] .rail-link:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+html[data-ui='cards'] .rail-link[aria-current='page'] {
+  color: var(--gain);
+  background: color-mix(in srgb, var(--gain) 13%, transparent);
+}
+
+html[data-ui='cards'] .rail-foot .theme-toggle {
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.8rem;
+  transition: color 160ms var(--ease-brand), background-color 160ms var(--ease-brand);
+}
+
+html[data-ui='cards'] .rail-foot .theme-toggle:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+html[data-ui='cards'] .button {
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-xs);
+  transition: transform 150ms var(--ease-out), background-color 150ms var(--ease-out),
+    color 150ms var(--ease-out), border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+}
+
+html[data-ui='cards'] .button:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+
+html[data-ui='cards'] .button:active {
+  transform: translateY(0);
+  box-shadow: none;
+}
+
+html[data-ui='cards'] .button:not(.button--quiet):not(.button--danger):hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+html[data-ui='cards'] .button--quiet {
+  background: var(--paper-raised);
+  box-shadow: none;
+}
+
+html[data-ui='cards'] .button--quiet:hover {
+  border-color: var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+html[data-ui='cards'] .popover-trigger,
+html[data-ui='cards'] .popover-trigger.wallet-trigger {
+  border-radius: var(--radius-sm);
+}
+
+html[data-ui='cards'] .popover-trigger.wallet-trigger:hover {
+  background: var(--paper);
+}
+
+html[data-ui='cards'] .field-input,
+html[data-ui='cards'] .select {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  padding: 0.6rem 0.75rem;
+  transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out);
+}
+
+html[data-ui='cards'] .field-input:hover,
+html[data-ui='cards'] .select:hover {
+  border-color: var(--rule-strong);
+}
+
+html[data-ui='cards'] .field-input:focus,
+html[data-ui='cards'] .select:focus {
+  border-color: var(--gain);
+  background: var(--paper-raised);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gain) 20%, transparent);
+  outline: none;
+}
+
+html[data-ui='cards'] .content:not(.content--transfer) .panel {
+  padding: var(--space-5);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-xs);
+}
+
+html[data-ui='cards'] .content:not(.content--transfer) > .empty {
+  padding: var(--space-6);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-xs);
+}
+
+html[data-ui='cards'] .content .asset-group,
+html[data-ui='cards'] .content .movement-group {
+  padding: var(--space-5);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-xs);
+}
+
+html[data-ui='cards'] .content .asset-group + .asset-group,
+html[data-ui='cards'] .content .movement-group + .movement-group {
+  margin-top: var(--space-5);
+}
+
+html[data-ui='cards'] .content--overview > .panel:first-of-type {
+  padding: var(--space-6);
+}
+
+html[data-ui='cards'] .overview-summary-panel {
+  background:
+    radial-gradient(120% 160% at 100% 0%, color-mix(in srgb, var(--gain) 12%, transparent), transparent 55%),
+    var(--paper-raised);
+}
+
+html[data-ui='cards'] .data-table th {
+  padding: 0.6rem 0.75rem;
+  border-bottom-color: var(--rule-strong);
+}
+
+html[data-ui='cards'] .data-table td {
+  padding: 0.8rem 0.75rem;
+  border-bottom-color: color-mix(in srgb, var(--rule) 78%, transparent);
+}
+
+html[data-ui='cards'] .data-table tbody tr {
+  transition: background-color 120ms ease;
+}
+
+html[data-ui='cards'] .data-table tbody tr:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+html[data-ui='cards'] .data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+html[data-ui='cards'] .segmented {
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+}
+
+html[data-ui='cards'] .segment {
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 2px);
+  padding: 0.4rem 0.75rem;
+  transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+html[data-ui='cards'] .segment:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+html[data-ui='cards'] .segment[data-active] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+html[data-ui='cards'] .benchmark-chip {
+  transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out),
+    color 150ms var(--ease-out);
+}
+
+html[data-ui='cards'] .benchmark-chip:hover {
+  border-color: var(--rule-strong);
+  color: var(--ink);
+}
+
+html[data-ui='cards'] .popover-panel,
+html[data-ui='cards'] .modal,
+html[data-ui='cards'] .autocomplete-list {
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+
+html[data-ui='cards'] .settings-sections {
+  gap: var(--space-4);
+}
+
+html[data-ui='cards'] .settings-row {
+  padding: var(--space-5);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-xs);
+}
+
+html[data-ui='cards'] .settings-row:first-child {
+  padding-top: var(--space-5);
+}
+
+html[data-ui='cards'] .auth-box {
+  padding: var(--space-6);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-md);
+}
+
+@media (max-width: 900px) {
+  html[data-ui='cards'] .rail {
+    border-bottom-color: var(--rule);
+  }
+
+  html[data-ui='cards'] .rail-nav {
+    gap: var(--space-2);
+  }
+}
+
+@media (max-width: 620px) {
+  html[data-ui='cards'] .auth-box {
+    padding: var(--space-5);
+  }
+}

@@ -22,7 +22,7 @@ import {
   periodStart,
   filterTransactionsByEvolutionPeriod,
   groupPositions,
-  totalApplied,
+  contributionSummary,
 } from '../lib/portfolio'
 import type { PeriodKey } from '../lib/portfolio'
 import { tabHref } from '../lib/router'
@@ -99,7 +99,9 @@ export function Overview({
     () => filterTransactionsByEvolutionPeriod(transactions, period, now),
     [transactions, period, now],
   )
-  const applied = useMemo(() => totalApplied(filtered), [filtered])
+  // Aportes líquidos: compras menos vendas no mesmo período do gráfico. Não é
+  // o valor investido, que é o custo das posições que continuam abertas.
+  const contributions = useMemo(() => contributionSummary(filtered), [filtered])
   const performance = usePortfolioPerformance({
     transactions,
     priceHistory,
@@ -162,7 +164,6 @@ export function Overview({
       now,
     )
   }, [dividends, transactions, rates, spotRate, now])
-  const purchases = filtered.filter((item) => item.transaction_type === 'BUY').length
   const latest = [...filtered].sort(
     (a, b) => new Date(b.transaction_date).getTime() - new Date(a.transaction_date).getTime(),
   )[0]
@@ -318,10 +319,25 @@ export function Overview({
       </div>
 
       <dl className="stats stats--market">
-        <Stat term="Aportes no período" icon="wallet">
-          {formatMoney(applied)}
+        <Stat
+          term="Aportes líquidos"
+          icon="wallet"
+          hint={
+            <>
+              Compras menos vendas no período: <span className="num">{formatMoney(contributions.bought)}</span>{' '}
+              em compras − <span className="num">{formatMoney(contributions.sold)}</span> em vendas.
+              <br />
+              É diferente do valor investido, que é o custo das posições abertas hoje. Uma venda
+              devolve dinheiro, mas não apaga o lucro ou o prejuízo já realizados.
+            </>
+          }
+        >
+          {formatMoney(contributions.net)}
           <small className="stat-detail num">
-            {purchases} {purchases === 1 ? 'compra' : 'compras'}
+            {contributions.purchases} {contributions.purchases === 1 ? 'compra' : 'compras'}
+            {contributions.sales > 0
+              ? ` · ${contributions.sales} ${contributions.sales === 1 ? 'venda' : 'vendas'}`
+              : ''}
           </small>
         </Stat>
         <Stat term="Posições abertas" icon="assets">

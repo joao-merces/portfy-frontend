@@ -190,9 +190,10 @@ function holdingValue(
       : { value: holding.cost, priced: false }
   }
 
-  const price = isCurrent
-    ? currentPrice(holding.symbol, quotes, spotRate) ?? historicalPrice(holding.symbol, month, history)
-    : historicalPrice(holding.symbol, month, history)
+  const historical = historicalPrice(holding.symbol, month, history)
+  const current = currentPrice(holding.symbol, quotes, spotRate)
+  // Sem histórico mensal: mês atual usa cotação atual; meses passados ficam no custo (sem curva fictícia).
+  const price = isCurrent ? current ?? historical : historical
   return price === null
     ? { value: holding.cost, priced: false }
     : { value: holding.quantity * price, priced: true }
