@@ -20,6 +20,7 @@ import type { MarketEvolutionPoint } from '../lib/market'
 import { monthKey, returnSince } from '../lib/performance'
 import {
   periodStart,
+  returnPeriodStart,
   filterTransactionsByEvolutionPeriod,
   groupPositions,
   contributionSummary,
@@ -127,7 +128,7 @@ export function Overview({
         priced: true,
       }))
   }, [valuation, period, now])
-  const lastYearStart = periodStart('12m', now)
+  const lastYearStart = returnPeriodStart('12m', now)
   const return12m = returnSince(returns, lastYearStart ? monthKey(lastYearStart) : null)
   const returnTotal = returnSince(returns, null)
   const firstMonth = returns[0]?.date

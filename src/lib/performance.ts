@@ -1,5 +1,5 @@
 import { isFixedIncome } from '../types'
-import type { IndexerPoint, MarketQuote, MonthlyHistory, Transaction } from '../types'
+import type { IndexerPoint, MarketQuote, MonthlyClose, MonthlyHistory, Transaction } from '../types'
 import { marketSymbolForAsset } from './assetCatalog'
 import type { IndexerSeries } from './fixedIncome'
 import { dateKey } from './format'
@@ -94,13 +94,19 @@ export function portfolioValuation(
       const amount = transaction.quantity * transaction.price
 
       if (transaction.transaction_type === 'SELL') {
-        // Venda tira custo (e cotas do índice) na proporção vendida.
+        // Venda tira custo (e cotas do índice) na proporção vendida. Na renda
+        // fixa a proporção é a do valor resgatado sobre o saldo corrigido do
+        // dia: "1 cota" de um CDB com vários aportes não diz quanto saiu.
         const sold = Math.min(transaction.quantity, holding.quantity)
-        const share = holding.quantity > 0 ? sold / holding.quantity : 0
+        const index = holding.index?.(date)
+        const balance = index && holding.units > 0 ? holding.units * index : 0
+        const share = balance > 0
+          ? Math.min(1, amount / balance)
+          : holding.quantity > 0 ? sold / holding.quantity : 0
         holding.cost -= holding.cost * share
         holding.units -= holding.units * share
-        holding.quantity -= sold
-        if (holding.quantity <= 1e-9) {
+        holding.quantity -= balance > 0 ? holding.quantity * share : sold
+        if (holding.quantity <= 1e-9 || share >= 1 - 1e-9) {
           holding.quantity = 0
           holding.cost = 0
           holding.units = 0
@@ -190,7 +196,8 @@ function holdingValue(
       : { value: holding.cost, priced: false }
   }
 
-  const historical = historicalPrice(holding.symbol, month, history)
+  // As quantidades são as das operações, da época: o preço também precisa ser.
+  const historical = historicalPrice(holding.symbol, month, history, { asTraded: true })
   const current = currentPrice(holding.symbol, quotes, spotRate)
   // Sem histórico mensal: mês atual usa cotação atual; meses passados ficam no custo (sem curva fictícia).
   const price = isCurrent ? current ?? historical : historical
@@ -201,7 +208,8 @@ function holdingValue(
 
 /**
  * Índice acumulado do título até uma data, numa base arbitrária: o valor do
- * título é custo × índice(hoje) ÷ índice(compra). CDI: % do CDI diário. IPCA:
+ * título é custo × índice(hoje) ÷ índice(compra). CDI: % do CDI diário, como
+ * os bancos aplicam (1 + CDI do dia × percentual). IPCA:
  * IPCA mensal mais a taxa prefixada ao ano. Null sem série do indexador.
  */
 function fixedIncomeIndex(
@@ -214,7 +222,7 @@ function fixedIncomeIndex(
   if (transaction.indexer === 'CDI') {
     const points = series.CDI
     if (!points || points.length === 0) return null
-    const cumulative = accumulate(points, (value) => Math.pow(1 + value / 100, rate / 100))
+    const cumulative = accumulate(points, (value) => 1 + (value / 100) * (rate / 100))
     return (date) => cumulative.at(date)
   }
 
@@ -378,28 +386,45 @@ function currentPrice(
   return quote.price
 }
 
-/** Último fechamento até o mês (inclusive), em reais. */
+/**
+ * Último fechamento até o mês (inclusive), em reais. O histórico vem ajustado
+ * por desdobramentos e bonificações, o que serve para comparar índices; com
+ * `asTraded`, o ajuste é desfeito e o preço é o negociado na época, o que
+ * casa com as quantidades das operações (o evento entra como compra quando
+ * rende cotas inteiras).
+ */
 export function historicalPrice(
   symbol: string,
   month: string,
   history: Record<string, MonthlyHistory>,
+  { asTraded = false }: { asTraded?: boolean } = {},
 ): number | null {
   const series = history[symbol]
-  const close = series ? closeAtOrBefore(series, month) : null
-  if (close === null || !series) return null
+  const entry = series ? closeAtOrBefore(series, month) : null
+  if (entry === null || !series) return null
+  const close = asTraded ? entry.close * splitFactorAfter(series, entry.month) : entry.close
   if (series.currency === 'BRL') return close
   if (series.currency !== 'USD') return null
   const fx = history.USDBRL ? closeAtOrBefore(history.USDBRL, month) : null
-  return fx === null ? null : close * fx
+  return fx === null ? null : close * fx.close
 }
 
-function closeAtOrBefore(series: MonthlyHistory, month: string): number | null {
-  let found: number | null = null
+function closeAtOrBefore(series: MonthlyHistory, month: string): MonthlyClose | null {
+  let found: MonthlyClose | null = null
   for (const entry of series.closes) {
     if (entry.month > month) break
-    found = entry.close
+    found = entry
   }
   return found
+}
+
+/** Produto dos eventos depois do mês: o fechamento do mês do evento já é posterior a ele. */
+function splitFactorAfter(series: MonthlyHistory, month: string): number {
+  let factor = 1
+  for (const split of series.splits ?? []) {
+    if (split.date.slice(0, 7) > month && split.ratio > 0) factor *= split.ratio
+  }
+  return factor
 }
 
 export function monthRange(first: string, last: string): string[] {

@@ -7,7 +7,7 @@ import type { BenchmarkKey } from '../lib/benchmarks'
 import type { IndexerSeries } from '../lib/fixedIncome'
 import { formatMonthYear, formatSignedPercent } from '../lib/format'
 import { monthKey, rebase } from '../lib/performance'
-import { periodStart } from '../lib/portfolio'
+import { returnPeriodStart } from '../lib/portfolio'
 import type { PeriodKey } from '../lib/portfolio'
 import { usePortfolioPerformance } from '../lib/usePortfolioPerformance'
 import type { ExchangeRates, MarketDividend, MarketQuote, MonthlyHistory, Transaction } from '../types'
@@ -59,7 +59,7 @@ export function Performance({
 
   // "Tudo" começa no primeiro mês da carteira, para os índices largarem junto.
   const startMonth = useMemo(() => {
-    const start = periodStart(period, now)
+    const start = returnPeriodStart(period, now)
     const first = returns[0]?.month ?? monthKey(now)
     const month = start ? monthKey(start) : first
     return month < first ? first : month

@@ -220,6 +220,18 @@ export function periodStart(period: PeriodKey, now: Date): Date | null {
 }
 
 /**
+ * Primeiro mês da rentabilidade do período, com a janela móvel que corretoras e
+ * consolidadores usam: "12 meses" em 6/dez mede de 1º/dez do ano anterior até
+ * hoje (a base é o fechamento de novembro). `periodStart` começa um mês depois
+ * (mês corrente e os 11 anteriores), o que mediria só 11 meses e poucos dias.
+ */
+export function returnPeriodStart(period: PeriodKey, now: Date): Date | null {
+  if (period === 'all') return null
+  const months = period === '3m' ? 3 : period === '12m' ? 12 : 60
+  return new Date(now.getFullYear(), now.getMonth() - months, 1)
+}
+
+/**
  * Transações do mesmo intervalo do gráfico de evolução: do primeiro mês do
  * período (inclusive) até hoje. Usa `periodStart`, para o cartão de aportes e
  * as barras cobrirem exatamente os mesmos meses.

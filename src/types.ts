@@ -134,9 +134,19 @@ export interface MonthlyClose {
   close: number
 }
 
+/** Desdobramento, grupamento ou bonificação: na data, cada cota vira `ratio` cotas. */
+export interface MarketSplit {
+  /** AAAA-MM-DD */
+  date: string
+  ratio: number
+}
+
 export interface MonthlyHistory {
   currency: string
+  /** Fechamentos ajustados por desdobramentos e bonificações (não por proventos). */
   closes: MonthlyClose[]
+  /** Eventos que o ajuste dos fechamentos considera. */
+  splits?: MarketSplit[]
 }
 
 /** Fechamento mensal por ticker. `USDBRL` traz o dólar em reais. */

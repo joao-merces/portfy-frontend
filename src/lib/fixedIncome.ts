@@ -97,7 +97,7 @@ export function fixedIncomeReturn(
   let factor = 1
   for (const point of points) {
     if (indexer === 'CDI') {
-      factor *= Math.pow(1 + point.value / 100, rate / 100)
+      factor *= 1 + (point.value / 100) * (rate / 100)
     } else {
       factor *= 1 + point.value / 100
     }
