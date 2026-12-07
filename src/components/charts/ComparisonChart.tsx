@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { animate, createScope, svg } from 'animejs'
+import { EASE, MOTION } from '../../lib/motion'
 import { ChartTooltip } from './ChartTooltip'
 import { ChartGridLines, ChartYAxis } from './ChartAxes'
 import { EvolutionTimes } from './EvolutionTimes'
@@ -65,7 +66,7 @@ export function ComparisonChart({
     const container = root.current
     const scope = createScope({ root }).add(() => {
       const drawable = svg.createDrawable(container.querySelectorAll<SVGPathElement>('.comparison-line'))
-      animate(drawable, { draw: ['0 0', '0 1'], duration: 1000, ease: 'inOutQuad' })
+      animate(drawable, { draw: ['0 0', '0 1'], duration: MOTION.draw, ease: EASE.draw })
     })
     return () => scope.revert()
   }, [months, seriesKey, reduced])

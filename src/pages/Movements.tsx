@@ -1,14 +1,8 @@
 import { useMemo, useState } from 'react'
 import { MovementsChart } from '../components/charts/MovementsChart'
-import { EmptyState, Icon, Pagination, Panel, PeriodFilter, SortHeader } from '../components/ui'
-import {
-  dateKey,
-  formatAssetName,
-  formatDate,
-  formatMoney,
-  formatQuantity,
-  formatUsdMoney,
-} from '../lib/format'
+import { DataTable, EmptyState, Icon, Pagination, Panel, PeriodFilter, PriceStack } from '../components/ui'
+import type { DataTableColumn } from '../components/ui'
+import { dateKey, formatAssetName, formatDate, formatMoney, formatQuantity } from '../lib/format'
 import { usePagination } from '../lib/pagination'
 import { groupMovements, monthlyMovements, periodStart } from '../lib/portfolio'
 import type { MovementGroup, PeriodKey } from '../lib/portfolio'
@@ -37,28 +31,14 @@ export function Movements({
     return start === null ? monthly : monthly.filter((point) => point.date >= start)
   }, [monthly, period, now])
   const { sort, toggle } = useSort<MovementSortKey>({ key: 'total', direction: 'desc' })
+  const columns = useMemo(() => movementColumns(rates), [rates])
 
   // Meses do mais recente para o mais antigo; dentro do mês, a ordem escolhida.
   // A paginação conta linhas, então um mês pode continuar na página seguinte.
   const rows = groups.flatMap((group) =>
-    sortRows(group.transactions, sort, (transaction, key) => {
-      // Preço e total em reais, para comparar ativos em dólar e em real.
-      const rate = brlRate(transaction, rates)
-      switch (key) {
-        case 'date':
-          return new Date(transaction.transaction_date).getTime()
-        case 'asset':
-          return formatAssetName(transaction.asset_name)
-        case 'operation':
-          return transaction.transaction_type === 'BUY' ? 'Compra' : 'Venda'
-        case 'quantity':
-          return transaction.quantity
-        case 'price':
-          return rate === undefined ? null : transaction.price * rate
-        case 'total':
-          return rate === undefined ? null : transaction.quantity * transaction.price * rate
-      }
-    }).map((transaction) => ({ group, transaction })),
+    sortRows(group.transactions, sort, (transaction, key) =>
+      columns.find((column) => column.id === key)?.sortValue?.(transaction),
+    ).map((transaction) => ({ group, transaction })),
   )
   const pagination = usePagination(rows.length, PAGE_SIZE, `${sort.key}|${sort.direction}`)
   const pageGroups = chunkByGroup(rows.slice(pagination.start, pagination.end))
@@ -116,25 +96,14 @@ export function Movements({
               {group.transactions.length} {group.transactions.length === 1 ? 'operação' : 'operações'}
             </p>
           </div>
-          <div className="table-scroll">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <SortHeader label="Data" sortKey="date" sort={sort} onSort={toggle} />
-                  <SortHeader label="Ativo" sortKey="asset" sort={sort} onSort={toggle} />
-                  <SortHeader label="Operação" sortKey="operation" sort={sort} onSort={toggle} />
-                  <SortHeader label="Quantidade" sortKey="quantity" sort={sort} onSort={toggle} numeric />
-                  <SortHeader label="Preço" sortKey="price" sort={sort} onSort={toggle} numeric />
-                  <SortHeader label="Total" sortKey="total" sort={sort} onSort={toggle} numeric />
-                </tr>
-              </thead>
-              <tbody>
-                {pageTransactions.map((transaction) => (
-                  <MovementRow key={transaction.id} transaction={transaction} rates={rates} />
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {/* A ordem já vem de fora: é a mesma em todos os meses e a paginação cruza os meses. */}
+          <DataTable
+            rows={pageTransactions}
+            columns={columns}
+            rowKey={(transaction) => transaction.id}
+            sort={sort}
+            onSort={(key, direction) => toggle(key as MovementSortKey, direction)}
+          />
         </section>
       ))}
       <Pagination pagination={pagination} itemLabel="operações" />
@@ -162,56 +131,71 @@ function brlRate(transaction: Transaction, rates: ExchangeRates): number | undef
   return isUsdAsset(transaction.asset_type) ? rates[dateKey(transaction.transaction_date)] : 1
 }
 
-function MovementRow({
-  transaction,
-  rates,
-}: {
-  transaction: Transaction
-  rates: ExchangeRates
-}) {
-  const isBuy = transaction.transaction_type === 'BUY'
-  const usd = isUsdAsset(transaction.asset_type)
-  const rate = usd ? rates[dateKey(transaction.transaction_date)] : undefined
+/** Colunas do extrato. Preço e total de ativos em dólar trazem a conversão em reais do dia. */
+function movementColumns(rates: ExchangeRates): DataTableColumn<Transaction>[] {
+  const isBuy = (transaction: Transaction) => transaction.transaction_type === 'BUY'
+  const tone = (transaction: Transaction) => (isBuy(transaction) ? 'cell-buy' : 'cell-sell')
+  const money = (transaction: Transaction, value: number) => {
+    if (!isUsdAsset(transaction.asset_type)) return formatMoney(value)
+    const rate = brlRate(transaction, rates)
+    return <PriceStack usd={value} brl={rate === undefined ? null : value * rate} />
+  }
+  const moneyClass = (transaction: Transaction) => (isUsdAsset(transaction.asset_type) ? 'cell-money' : undefined)
+  // Preço e total em reais, para comparar ativos em dólar e em real.
+  const brl = (transaction: Transaction, value: number) => {
+    const rate = brlRate(transaction, rates)
+    return rate === undefined ? null : value * rate
+  }
 
-  return (
-    <tr>
-      <td className="num">{formatDate(transaction.transaction_date)}</td>
-      <td className="cell-name">{formatAssetName(transaction.asset_name)}</td>
-      <td className={isBuy ? 'cell-buy' : 'cell-sell'}>
+  return [
+    {
+      id: 'date',
+      header: 'Data',
+      cell: (transaction) => formatDate(transaction.transaction_date),
+      sortValue: (transaction) => new Date(transaction.transaction_date).getTime(),
+      className: 'num',
+    },
+    {
+      id: 'asset',
+      header: 'Ativo',
+      cell: (transaction) => formatAssetName(transaction.asset_name),
+      sortValue: (transaction) => formatAssetName(transaction.asset_name),
+      className: 'cell-name',
+    },
+    {
+      id: 'operation',
+      header: 'Operação',
+      cell: (transaction) => (
         <span className="operation-label">
-          <Icon name={isBuy ? 'buy' : 'sell'} />
-          {isBuy ? 'Compra' : 'Venda'}
+          <Icon name={isBuy(transaction) ? 'buy' : 'sell'} />
+          {isBuy(transaction) ? 'Compra' : 'Venda'}
         </span>
-      </td>
-      <td className="cell-num num">{formatQuantity(transaction.quantity)}</td>
-      <td className={`cell-num num${usd ? ' cell-money' : ''}`}>
-        {usd ? (
-          <span className="price-stack">
-            <span className="price-main">{formatUsdMoney(transaction.price)}</span>
-            <span className="price-sub">
-              {rate === undefined ? 'Cotação pendente' : formatMoney(transaction.price * rate)}
-            </span>
-          </span>
-        ) : (
-          formatMoney(transaction.price)
-        )}
-      </td>
-      <td className={`cell-num num${usd ? ' cell-money' : ''} ${isBuy ? 'cell-buy' : 'cell-sell'}`}>
-        {usd ? (
-          <span className="price-stack">
-            <span className="price-main">
-              {formatUsdMoney(transaction.quantity * transaction.price)}
-            </span>
-            <span className="price-sub">
-              {rate === undefined
-                ? 'Cotação pendente'
-                : formatMoney(transaction.quantity * transaction.price * rate)}
-            </span>
-          </span>
-        ) : (
-          formatMoney(transaction.quantity * transaction.price)
-        )}
-      </td>
-    </tr>
-  )
+      ),
+      sortValue: (transaction) => (isBuy(transaction) ? 'Compra' : 'Venda'),
+      className: tone,
+    },
+    {
+      id: 'quantity',
+      header: 'Quantidade',
+      numeric: true,
+      cell: (transaction) => formatQuantity(transaction.quantity),
+      sortValue: (transaction) => transaction.quantity,
+    },
+    {
+      id: 'price',
+      header: 'Preço',
+      numeric: true,
+      cell: (transaction) => money(transaction, transaction.price),
+      sortValue: (transaction) => brl(transaction, transaction.price),
+      className: moneyClass,
+    },
+    {
+      id: 'total',
+      header: 'Total',
+      numeric: true,
+      cell: (transaction) => money(transaction, transaction.quantity * transaction.price),
+      sortValue: (transaction) => brl(transaction, transaction.quantity * transaction.price),
+      className: (transaction) => [moneyClass(transaction), tone(transaction)].filter(Boolean).join(' '),
+    },
+  ]
 }

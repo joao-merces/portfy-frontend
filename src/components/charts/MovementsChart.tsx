@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { animate, createScope, stagger } from 'animejs'
+import { EASE, MOTION, cascadeStep } from '../../lib/motion'
 import { ChartTooltip } from './ChartTooltip'
 import { ChartGridLines, ChartYAxis } from './ChartAxes'
 import { EvolutionTimes } from './EvolutionTimes'
@@ -48,12 +49,14 @@ export function MovementsChart({ points }: { points: MonthlyMovement[] }) {
 
     const container = root.current
     scope.current = createScope({ root }).add(() => {
-      animate(container.querySelectorAll('.movement-bar'), {
+      // Cascata com teto: com muitos meses, a última barra não espera segundos.
+      const bars = container.querySelectorAll('.movement-bar')
+      animate(bars, {
         scaleY: [0, 1],
         opacity: [0, 1],
-        duration: 650,
-        delay: stagger(40),
-        ease: 'outQuart',
+        duration: MOTION.slow,
+        delay: stagger(cascadeStep(bars.length, 40)),
+        ease: EASE.emphasis,
       })
     })
 

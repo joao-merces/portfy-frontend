@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { animate, createScope, svg, stagger } from 'animejs'
+import { EASE, MOTION, cascadeStep } from '../../lib/motion'
 
 const VALUES = [8, 14, 12, 21, 18, 31, 28, 43, 38, 56, 51, 69, 64, 82, 78, 96]
 const WIDTH = 1200
@@ -25,24 +26,27 @@ export function LandingLine() {
     scope.current = createScope({ root }).add(() => {
       const drawable = svg.createDrawable(container.querySelectorAll<SVGPathElement>('.hero-line'))
 
+      // Vitrine da página inicial: revelação mais longa que a dos painéis,
+      // ainda desacelerando, com os pontos chegando atrás da linha.
       animate(drawable, {
         draw: ['0 0', '0 1'],
-        duration: 1600,
-        ease: 'inOutQuad',
+        duration: MOTION.draw + 300,
+        ease: EASE.draw,
       })
 
       animate(container.querySelectorAll('.hero-line'), {
         opacity: [0, 1],
-        duration: 140,
-        ease: 'linear',
+        duration: MOTION.quick,
+        ease: EASE.enter,
       })
 
-      animate(container.querySelectorAll('.hero-dot'), {
+      const dots = container.querySelectorAll('.hero-dot')
+      animate(dots, {
         scale: [0, 1],
         opacity: [0, 1],
-        duration: 460,
-        delay: stagger(110, { start: 1000 }),
-        ease: 'outQuad',
+        duration: MOTION.standard + 60,
+        delay: stagger(cascadeStep(dots.length, 110, 550), { start: MOTION.slow + 180 }),
+        ease: 'outBack(1.2)',
       })
     })
 

@@ -48,6 +48,11 @@ export function usePortfolioPerformance({
     [valuation, dividendsByMonth],
   )
   const current = useMemo(() => variation(valuation), [valuation])
+  // Proventos líquidos recebidos desde a primeira operação até hoje.
+  const dividendsReceived = useMemo(
+    () => Math.round([...dividendsByMonth.values()].reduce((sum, value) => sum + value, 0) * 100) / 100,
+    [dividendsByMonth],
+  )
 
-  return { valuation, variation: current, returns }
+  return { valuation, variation: current, returns, dividendsReceived }
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { animate, createScope, stagger } from 'animejs'
+import { EASE, MOTION, cascadeStep } from '../../lib/motion'
 import { ChartTooltip } from './ChartTooltip'
 import { formatCompactMoney, formatMoney, formatPercent } from '../../lib/format'
 
@@ -110,11 +111,12 @@ export function AllocationDonut({
 
     const container = root.current
     scope.current = createScope({ root }).add(() => {
-      animate(container.querySelectorAll('.donut-segment'), {
+      const slices = container.querySelectorAll('.donut-segment')
+      animate(slices, {
         strokeDashoffset: [100, 0],
-        duration: 900,
-        delay: stagger(90),
-        ease: 'outQuart',
+        duration: MOTION.slow * 2,
+        delay: stagger(cascadeStep(slices.length, 90)),
+        ease: EASE.emphasis,
       })
     })
 

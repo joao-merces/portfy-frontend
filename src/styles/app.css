@@ -292,8 +292,23 @@
 .dividends-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(16rem, 1fr);
-  gap: var(--space-7);
-  margin-top: var(--space-7);
+  gap: var(--space-6);
+}
+
+/*
+ * Página feita de blocos empilhados (painéis, grades de painéis): o mesmo
+ * respiro entre todos eles, sem cada bloco cuidar da própria margem.
+ */
+.page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+/* Como em `.content > .panel:first-of-type`: o primeiro painel não leva o fio do topo. */
+.page-stack > .panel:first-of-type {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .stats {
@@ -516,7 +531,8 @@ html[data-ui='cards'] .content--overview .empty {
   display: block;
   border-radius: 8px;
   background: var(--rule);
-  animation: skeleton-pulse 900ms var(--ease-brand) infinite alternate;
+  /* Loop ambiente: senoidal e devagar, para "respirar" sem chamar atenção. */
+  animation: skeleton-pulse 1200ms var(--ease-ambient) infinite alternate;
 }
 
 .skeleton-line--label {
@@ -3011,7 +3027,7 @@ html[data-ui='cards'] .content--overview .page-section {
 
 .performance-figures {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
   gap: var(--space-5);
   margin: 0;
 }
@@ -3085,6 +3101,24 @@ html[data-ui='cards'] .content--overview .page-section {
   gap: 0.2rem;
 }
 
+/* Lucro total: ganho de capital e proventos, numa linha abaixo do valor. */
+.performance-breakdown {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-1);
+  font-size: var(--step--1);
+  letter-spacing: normal;
+}
+
+.performance-breakdown > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.performance-breakdown small,
 .performance-returns small {
   color: var(--muted);
   font-size: 0.75rem;
@@ -3512,4 +3546,112 @@ html[data-ui='cards'] .auth-box {
   html[data-ui='cards'] .auth-box {
     padding: var(--space-5);
   }
+}
+
+/*
+ * Movimento. Personalidade "corporate": direto, sem exagero, a serviço da
+ * leitura dos números. Tokens em styles/tokens.css; os gráficos usam os
+ * mesmos valores em lib/motion.ts. Com prefers-reduced-motion, a regra de
+ * base.css zera durações e as animações abaixo terminam na hora.
+ */
+
+/*
+ * Entrada da aba: cada bloco sobe 8px e aparece, em cascata curta, do topo
+ * para baixo. Só roda quando o bloco monta (troca de aba, fim do
+ * carregamento), não quando um filtro muda os números. `backwards` não deixa
+ * transform no elemento depois: popovers e tooltips seguem posicionando normal.
+ */
+@keyframes enter-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.content > :not(.page-stack),
+.page-stack > * {
+  animation: enter-rise var(--motion-standard) var(--ease-out) backwards;
+}
+
+/* Cascata: até o 6º bloco; os demais chegam junto com ele (total ≤ 270ms). */
+.content > :nth-child(2),
+.page-stack > :nth-child(2) {
+  animation-delay: calc(var(--motion-stagger) * 1);
+}
+
+.content > :nth-child(3),
+.page-stack > :nth-child(3) {
+  animation-delay: calc(var(--motion-stagger) * 2);
+}
+
+.content > :nth-child(4),
+.page-stack > :nth-child(4) {
+  animation-delay: calc(var(--motion-stagger) * 3);
+}
+
+.content > :nth-child(5),
+.page-stack > :nth-child(5) {
+  animation-delay: calc(var(--motion-stagger) * 4);
+}
+
+.content > :nth-child(n + 6),
+.page-stack > :nth-child(n + 6) {
+  animation-delay: calc(var(--motion-stagger) * 5);
+}
+
+/*
+ * Tabela ordenada ou paginada: o corpo é remontado (DataTable) e as linhas
+ * novas assentam em 160ms, para a troca ser percebida sem distrair.
+ */
+@keyframes rows-refresh {
+  from {
+    opacity: 0.35;
+    transform: translateY(2px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.data-table-body {
+  animation: rows-refresh 160ms var(--ease-standard) backwards;
+}
+
+/* Tooltip "?": aparece rápido, subindo 4px a partir do ícone. */
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+}
+
+.info-tip-bubble {
+  animation: tip-in var(--motion-quick) var(--ease-out) backwards;
+}
+
+/* Retorno de clique: o botão afunda 1px enquanto pressionado. */
+.button,
+.pagination-button,
+.sort-button {
+  transition-property: background-color, color, border-color, box-shadow, transform;
+  transition-duration: var(--motion-quick);
+  transition-timing-function: var(--ease-standard);
+}
+
+.button:active:not(:disabled),
+.pagination-button:active:not(:disabled),
+.segment:active {
+  transform: translateY(1px);
 }

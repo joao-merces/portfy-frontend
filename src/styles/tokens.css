@@ -50,6 +50,21 @@
   --ease-brand: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
+  /*
+   * Movimento (personalidade "corporate": direto, sem exagero). Três durações
+   * e três curvas cobrem quase tudo; os valores espelham lib/motion.ts.
+   * Entradas desaceleram (--ease-out), saídas aceleram (--ease-exit) e
+   * mudanças no lugar usam --ease-standard.
+   */
+  --motion-quick: 120ms;
+  --motion-standard: 240ms;
+  --motion-slow: 420ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1);
+  --ease-ambient: cubic-bezier(0.37, 0, 0.63, 1);
+  /* Intervalo entre blocos que entram juntos (painéis de uma aba). */
+  --motion-stagger: 45ms;
+
   --shadow-xs: 0 1px 2px rgb(27 42 50 / 6%);
   --shadow-sm: 0 1px 2px rgb(27 42 50 / 6%), 0 8px 20px -14px rgb(27 42 50 / 22%);
   --shadow-md: 0 2px 6px rgb(27 42 50 / 8%), 0 18px 38px -22px rgb(27 42 50 / 30%);

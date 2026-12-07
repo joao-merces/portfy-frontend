@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { animate, createScope, stagger } from 'animejs'
+import { EASE, MOTION, cascadeStep } from '../../lib/motion'
 import { ChartTooltip } from './ChartTooltip'
 import { ChartGridLines, ChartYAxis } from './ChartAxes'
 import { EvolutionTimes } from './EvolutionTimes'
@@ -53,12 +54,14 @@ export function EvolutionBarChart({ points }: { points: MarketEvolutionPoint[] }
 
     const container = root.current
     scope.current = createScope({ root }).add(() => {
-      animate(container.querySelectorAll('.evolution-invested-bar, .evolution-gain-bar, .evolution-loss-bar'), {
+      // Cascata com teto: com muitos meses, a última barra não espera segundos.
+      const bars = container.querySelectorAll('.evolution-invested-bar, .evolution-gain-bar, .evolution-loss-bar')
+      animate(bars, {
         scaleY: [0, 1],
         opacity: [0, 1],
-        duration: 650,
-        delay: stagger(55),
-        ease: 'outQuart',
+        duration: MOTION.slow,
+        delay: stagger(cascadeStep(bars.length, 55)),
+        ease: EASE.emphasis,
       })
     })
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { animate, createScope, svg, stagger } from 'animejs'
+import { EASE, MOTION, cascadeStep } from '../../lib/motion'
 import { ChartTooltip } from './ChartTooltip'
 import { ChartGridLines, ChartYAxis } from './ChartAxes'
 import { EvolutionTimes } from './EvolutionTimes'
@@ -79,29 +80,33 @@ export function DividendsChart({
     const container = root.current
     scope.current = createScope({ root }).add(() => {
       if (type === 'bar') {
-        animate(container.querySelectorAll('.dividend-bar'), {
+        // Cascata com teto: com muitos meses, a última barra não espera segundos.
+        const bars = container.querySelectorAll('.dividend-bar')
+        animate(bars, {
           scaleY: [0, 1],
           opacity: [0, 1],
-          duration: 650,
-          delay: stagger(55),
-          ease: 'outQuart',
+          duration: MOTION.slow,
+          delay: stagger(cascadeStep(bars.length, 55)),
+          ease: EASE.emphasis,
         })
         return
       }
 
       const drawable = svg.createDrawable(container.querySelectorAll<SVGPathElement>('.dividend-line'))
-      animate(drawable, { draw: ['0 0', '0 1'], duration: 1200, ease: 'inOutQuad' })
+      // A linha se desenha desacelerando; os pontos surgem atrás dela, da esquerda para a direita.
+      animate(drawable, { draw: ['0 0', '0 1'], duration: MOTION.draw, ease: EASE.draw })
       animate(container.querySelectorAll('.dividend-line'), {
         opacity: [0, 1],
-        duration: 140,
-        ease: 'linear',
+        duration: MOTION.quick,
+        ease: EASE.enter,
       })
-      animate(container.querySelectorAll('.dividend-dot'), {
+      const dots = container.querySelectorAll('.dividend-dot')
+      animate(dots, {
         scale: [0, 1],
         opacity: [0, 1],
-        duration: 420,
-        delay: stagger(70, { start: 700 }),
-        ease: 'outQuad',
+        duration: MOTION.standard,
+        delay: stagger(cascadeStep(dots.length, 70), { start: MOTION.slow }),
+        ease: 'outBack(1.2)',
       })
     })
 

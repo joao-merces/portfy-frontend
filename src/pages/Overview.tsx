@@ -3,7 +3,17 @@ import { AllocationDonut } from '../components/charts/AllocationDonut'
 import { EvolutionBarChart } from '../components/charts/EvolutionBarChart'
 import { EvolutionChart } from '../components/charts/EvolutionChart'
 import type { ReactNode } from 'react'
-import { ALL_CLASSES, DonutFilter, EmptyState, Icon, InfoTip, Panel, PeriodFilter, Stat } from '../components/ui'
+import {
+  ALL_CLASSES,
+  CHART_TYPE_OPTIONS,
+  DonutFilter,
+  EmptyState,
+  InfoTip,
+  Panel,
+  PeriodFilter,
+  SegmentedControl,
+  Stat,
+} from '../components/ui'
 import { donutByAsset } from '../lib/donut'
 import { readChartType, saveChartType } from '../lib/chartPreference'
 import type { ChartType } from '../lib/chartPreference'
@@ -12,6 +22,7 @@ import {
   formatDate,
   formatMoney,
   formatMonthYear,
+  formatSignedMoney,
   formatSignedPercent,
 } from '../lib/format'
 import type { IndexerSeries } from '../lib/fixedIncome'
@@ -113,7 +124,12 @@ export function Overview({
     rates,
     now,
   })
-  const { variation: change, returns, valuation } = performance
+  const { variation: change, returns, valuation, dividendsReceived } = performance
+  // Lucro total, como o do Investidor10: ganho de capital (valorização das
+  // posições abertas + lucro das vendas) mais os proventos recebidos.
+  const capitalGain = Math.round((change.amount + valuation.realized) * 100) / 100
+  const totalProfit = Math.round((capitalGain + dividendsReceived) * 100) / 100
+  const totalProfitPercent = change.invested > 0 ? (totalProfit / change.invested) * 100 : null
   // A evolução usa todo o histórico, para o custo de cada mês incluir o que
   // foi comprado antes; o período só escolhe quais meses aparecem.
   const marketPoints = useMemo<MarketEvolutionPoint[]>(() => {
@@ -235,6 +251,37 @@ export function Overview({
                 </span>
               </span>
             </PerformanceFigure>
+
+            <PerformanceFigure
+              term="Lucro total"
+              tone={totalProfit}
+              hint={
+                <>
+                  Seu resultado acumulado na carteira: ganho de capital somado aos proventos recebidos.
+                  <br />
+                  Ganho de capital = variação das posições abertas (
+                  <span className="num">{formatSignedMoney(change.amount)}</span>) + lucro das vendas já
+                  feitas (<span className="num">{formatSignedMoney(valuation.realized)}</span>).
+                  <br />
+                  Proventos: dividendos, JCP e rendimentos líquidos do IR retido, desde a primeira
+                  operação.
+                  <br />O percentual é o lucro total sobre o valor investido.
+                </>
+              }
+            >
+              <span className="num">{formatSignedMoney(totalProfit)}</span>
+              <small className="performance-percent num">{formatSignedPercent(totalProfitPercent)}</small>
+              <span className="performance-breakdown">
+                <span>
+                  <small>Ganho de capital</small>
+                  <span className="num">{formatSignedMoney(capitalGain)}</span>
+                </span>
+                <span>
+                  <small>Proventos recebidos</small>
+                  <span className="num">{formatMoney(dividendsReceived)}</span>
+                </span>
+              </span>
+            </PerformanceFigure>
           </dl>
           <a className="performance-link" href={tabHref('performance')}>
             Comparar com CDI, Ibovespa e outros índices →
@@ -261,28 +308,12 @@ export function Overview({
               label="Período das aplicações"
               dataField="evolution-period"
             />
-            <div className="segmented" role="group" aria-label="Formato do gráfico">
-              <button
-                type="button"
-                className="segment"
-                data-active={chartType === 'line' || undefined}
-                aria-pressed={chartType === 'line'}
-                onClick={() => chooseChartType('line')}
-              >
-                <Icon name="line" />
-                Linha
-              </button>
-              <button
-                type="button"
-                className="segment"
-                data-active={chartType === 'bar' || undefined}
-                aria-pressed={chartType === 'bar'}
-                onClick={() => chooseChartType('bar')}
-              >
-                <Icon name="bar" />
-                Barras
-              </button>
-            </div>
+            <SegmentedControl
+              value={chartType}
+              options={CHART_TYPE_OPTIONS}
+              onChange={chooseChartType}
+              label="Formato do gráfico"
+            />
           </div>
 
           {marketPoints.length > 0 ? (
@@ -359,10 +390,6 @@ export function Overview({
       )}
     </>
   )
-}
-
-function formatSignedMoney(value: number): string {
-  return `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatMoney(Math.abs(value))}`
 }
 
 function PerformanceFigure({

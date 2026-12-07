@@ -1,5 +1,8 @@
 import { PERIOD_FILTERS } from '../../lib/portfolio'
 import type { PeriodKey } from '../../lib/portfolio'
+import { SegmentedControl } from './SegmentedControl'
+
+const PERIOD_OPTIONS = PERIOD_FILTERS.map((filter) => ({ value: filter.key, label: filter.label }))
 
 /** Seletor de período (3 meses, 1 ano, 5 anos, Tudo) usado nos gráficos. */
 export function PeriodFilter({
@@ -15,21 +18,13 @@ export function PeriodFilter({
   dataField?: string
 }) {
   return (
-    <div className="segmented" role="group" aria-label={label}>
-      {PERIOD_FILTERS.map((filter) => (
-        <button
-          key={filter.key}
-          type="button"
-          className="segment"
-          data-active={value === filter.key || undefined}
-          aria-pressed={value === filter.key}
-          data-field={dataField}
-          data-period={filter.key}
-          onClick={() => onChange(filter.key)}
-        >
-          {filter.label}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      value={value}
+      options={PERIOD_OPTIONS}
+      onChange={onChange}
+      label={label}
+      dataField={dataField}
+      valueAttribute="period"
+    />
   )
 }

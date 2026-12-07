@@ -44,6 +44,11 @@ export interface Valuation {
   holdings: HoldingValue[]
   /** Ativos em carteira sem cotação hoje (entram pelo custo). */
   missing: string[]
+  /**
+   * Lucro ou prejuízo das vendas: valor vendido menos o custo que saiu da
+   * posição (preço médio; na renda fixa, a parte do custo resgatada).
+   */
+  realized: number
 }
 
 interface Holding {
@@ -70,7 +75,7 @@ export function portfolioValuation(
       dateKey(a.transaction_date).localeCompare(dateKey(b.transaction_date)) ||
       String(a.id).localeCompare(String(b.id), undefined, { numeric: true }),
   )
-  if (sorted.length === 0) return { points: [], holdings: [], missing: [] }
+  if (sorted.length === 0) return { points: [], holdings: [], missing: [], realized: 0 }
 
   const today = localDateKey(now)
   const currentMonth = today.slice(0, 7)
@@ -78,6 +83,7 @@ export function portfolioValuation(
   const holdings = new Map<string, Holding>()
   const points: ValuationPoint[] = []
   let cursor = 0
+  let realized = 0
 
   for (const month of months) {
     const monthEnd = month === currentMonth ? today : lastDayOfMonth(month)
@@ -103,7 +109,11 @@ export function portfolioValuation(
         const share = balance > 0
           ? Math.min(1, amount / balance)
           : holding.quantity > 0 ? sold / holding.quantity : 0
-        holding.cost -= holding.cost * share
+        const costOut = holding.cost * share
+        // Vende só o que havia: uma venda maior que a posição não inventa lucro.
+        const proceeds = balance > 0 ? Math.min(amount, balance) : sold * transaction.price
+        if (share > 0) realized += proceeds - costOut
+        holding.cost -= costOut
         holding.units -= holding.units * share
         holding.quantity -= balance > 0 ? holding.quantity * share : sold
         if (holding.quantity <= 1e-9 || share >= 1 - 1e-9) {
@@ -160,7 +170,7 @@ export function portfolioValuation(
     })
   }
 
-  return { points, holdings: current, missing: missing.sort() }
+  return { points, holdings: current, missing: missing.sort(), realized: round(realized) }
 }
 
 function newHolding(symbol: string, transaction: Transaction, series: IndexerSeries): Holding {

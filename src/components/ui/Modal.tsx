@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { animate } from 'animejs'
+import { EASE, MOTION } from '../../lib/motion'
 
 interface ModalProps {
   open: boolean
@@ -31,15 +32,16 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
 
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       if (backdrop.current) {
-        animate(backdrop.current, { opacity: [0, 1], duration: 180, ease: 'outQuad' })
+        animate(backdrop.current, { opacity: [0, 1], duration: MOTION.standard - 40, ease: EASE.enter })
       }
       if (panel.current) {
         animate(panel.current, {
           opacity: [0, 1],
           scale: [0.96, 1],
           translateY: [8, 0],
-          duration: 220,
-          ease: 'outQuad',
+          // Elemento "pesado": um pouco mais longo que um aviso, sem passar do ponto.
+          duration: MOTION.standard + 40,
+          ease: EASE.enter,
         })
       }
     }

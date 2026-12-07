@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { ComparisonChart } from '../components/charts/ComparisonChart'
 import type { ComparisonSeries } from '../components/charts/ComparisonChart'
-import { EmptyState, InfoTip, Panel, PeriodFilter } from '../components/ui'
+import { DataTable, EmptyState, InfoTip, Panel, PeriodFilter } from '../components/ui'
+import type { DataTableColumn } from '../components/ui'
 import { BENCHMARKS, benchmarkSeries } from '../lib/benchmarks'
 import type { BenchmarkKey } from '../lib/benchmarks'
 import type { IndexerSeries } from '../lib/fixedIncome'
@@ -108,6 +109,26 @@ export function Performance({
 
   const years = useMemo(() => monthlyTable(returns), [returns])
 
+  // A carteira primeiro, depois cada índice com a diferença para ela.
+  const lastMonth = months[months.length - 1]?.month
+  const comparisonRows: ComparisonRow[] = [
+    { key: 'portfolio', label: 'Sua carteira', color: PORTFOLIO_COLOR, value: portfolioReturn, difference: null },
+    ...benchmarks.map(({ benchmark, values }): ComparisonRow => {
+      const last = lastValue(values)
+      return {
+        key: benchmark.key,
+        label: benchmark.label,
+        description: benchmark.description,
+        color: benchmark.color,
+        value: last?.value ?? null,
+        difference:
+          last && portfolioReturn !== null ? Math.round((portfolioReturn - last.value) * 100) / 100 : null,
+        staleMonth: last && lastMonth && last.month < lastMonth ? last.month : undefined,
+        loading: benchmarksLoading,
+      }
+    }),
+  ]
+
   function toggle(key: BenchmarkKey) {
     setVisible((current) => {
       const next = new Set(current)
@@ -189,96 +210,106 @@ export function Performance({
       </Panel>
 
       <Panel className="page-section" title="Comparativo no período">
-        <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Índice</th>
-                <th scope="col" className="cell-num">Acumulado</th>
-                <th scope="col" className="cell-num">
-                  Carteira − índice
-                  <InfoTip label="O que é carteira menos índice">
-                    Diferença, em pontos percentuais, entre a rentabilidade da carteira e a do índice no
-                    mesmo período. Positivo: a carteira foi melhor.
-                  </InfoTip>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td className="cell-name">
-                  <span className="benchmark-swatch" style={{ background: PORTFOLIO_COLOR }} aria-hidden="true" />
-                  Sua carteira
-                </td>
-                <td className={`cell-num num ${tone(portfolioReturn)}`}>{formatSignedPercent(portfolioReturn)}</td>
-                <td className="cell-num num cell-muted">—</td>
-              </tr>
-              {benchmarks.map(({ benchmark, values }) => {
-                const last = lastValue(values)
-                const difference =
-                  last && portfolioReturn !== null
-                    ? Math.round((portfolioReturn - last.value) * 100) / 100
-                    : null
-                const stale = last && months.length > 0 && last.month < months[months.length - 1].month
-                return (
-                  <tr key={benchmark.key}>
-                    <td className="cell-name">
-                      <span className="benchmark-swatch" style={{ background: benchmark.color }} aria-hidden="true" />
-                      {benchmark.label}
-                      <span className="cell-muted benchmark-description"> · {benchmark.description}</span>
-                    </td>
-                    <td className={`cell-num num ${tone(last?.value ?? null)}`}>
-                      {last ? formatSignedPercent(last.value) : benchmarksLoading ? '…' : 'Indisponível'}
-                      {stale && last && (
-                        <small className="stat-detail">até {formatMonthYear(`${last.month}-15T12:00:00`)}</small>
-                      )}
-                    </td>
-                    <td className={`cell-num num ${tone(difference)}`}>
-                      {difference === null ? '—' : `${difference > 0 ? '+' : ''}${percentFormatter.format(difference)} p.p.`}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        <DataTable rows={comparisonRows} columns={COMPARISON_COLUMNS} rowKey={(row) => row.key} />
       </Panel>
 
       <Panel className="page-section" title="Rentabilidade mês a mês" note="Rentabilidade da carteira em cada mês, com proventos, e o acumulado do ano.">
-        <div className="table-scroll">
-          <table className="data-table monthly-returns">
-            <thead>
-              <tr>
-                <th scope="col">Ano</th>
-                {MONTH_LABELS.map((label) => (
-                  <th scope="col" className="cell-num" key={label}>
-                    {label}
-                  </th>
-                ))}
-                <th scope="col" className="cell-num">No ano</th>
-              </tr>
-            </thead>
-            <tbody>
-              {years.map((row) => (
-                <tr key={row.year}>
-                  <th scope="row">{row.year}</th>
-                  {row.months.map((value, index) => (
-                    <td className={`cell-num num ${tone(value)}`} key={index}>
-                      {value === null ? '' : percentFormatter.format(value)}
-                    </td>
-                  ))}
-                  <td className={`cell-num num monthly-returns-year ${tone(row.total)}`}>
-                    {percentFormatter.format(row.total)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          rows={years}
+          columns={MONTHLY_COLUMNS}
+          rowKey={(row) => row.year}
+          className="monthly-returns"
+        />
       </Panel>
     </>
   )
 }
+
+interface ComparisonRow {
+  key: string
+  label: string
+  description?: string
+  color: string
+  /** Acumulado no período, em %. */
+  value: number | null
+  /** Carteira − índice, em pontos percentuais; null na própria carteira. */
+  difference: number | null
+  /** Último mês com dado, quando o índice ainda não publicou o mês corrente. */
+  staleMonth?: string
+  loading?: boolean
+}
+
+const COMPARISON_COLUMNS: DataTableColumn<ComparisonRow>[] = [
+  {
+    id: 'label',
+    header: 'Índice',
+    className: 'cell-name',
+    cell: (row) => (
+      <>
+        <span className="benchmark-swatch" style={{ background: row.color }} aria-hidden="true" />
+        {row.label}
+        {row.description && <span className="cell-muted benchmark-description"> · {row.description}</span>}
+      </>
+    ),
+  },
+  {
+    id: 'value',
+    header: 'Acumulado',
+    numeric: true,
+    className: (row) => tone(row.value),
+    cell: (row) => (
+      <>
+        {row.value !== null ? formatSignedPercent(row.value) : row.loading ? '…' : 'Indisponível'}
+        {row.staleMonth && (
+          <small className="stat-detail">até {formatMonthYear(`${row.staleMonth}-15T12:00:00`)}</small>
+        )}
+      </>
+    ),
+  },
+  {
+    id: 'difference',
+    header: (
+      <>
+        Carteira − índice
+        <InfoTip label="O que é carteira menos índice">
+          Diferença, em pontos percentuais, entre a rentabilidade da carteira e a do índice no mesmo
+          período. Positivo: a carteira foi melhor.
+        </InfoTip>
+      </>
+    ),
+    numeric: true,
+    className: (row) => (row.key === 'portfolio' ? 'cell-muted' : tone(row.difference)),
+    cell: (row) =>
+      row.difference === null
+        ? '—'
+        : `${row.difference > 0 ? '+' : ''}${percentFormatter.format(row.difference)} p.p.`,
+  },
+]
+
+type MonthlyRow = ReturnType<typeof monthlyTable>[number]
+
+const MONTHLY_COLUMNS: DataTableColumn<MonthlyRow>[] = [
+  { id: 'year', header: 'Ano', rowHeader: true, cell: (row) => row.year },
+  ...MONTH_LABELS.map(
+    (label, index): DataTableColumn<MonthlyRow> => ({
+      id: label,
+      header: label,
+      numeric: true,
+      className: (row) => tone(row.months[index]),
+      cell: (row) => {
+        const value = row.months[index]
+        return value === null ? '' : percentFormatter.format(value)
+      },
+    }),
+  ),
+  {
+    id: 'total',
+    header: 'No ano',
+    numeric: true,
+    className: (row) => `monthly-returns-year ${tone(row.total)}`,
+    cell: (row) => percentFormatter.format(row.total),
+  },
+]
 
 function tone(value: number | null): string {
   if (value === null || value === 0) return ''

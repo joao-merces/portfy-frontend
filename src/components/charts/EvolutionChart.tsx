@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { animate, createScope, svg, stagger } from 'animejs'
+import { EASE, MOTION, cascadeStep } from '../../lib/motion'
 import { ChartTooltip } from './ChartTooltip'
 import { ChartGridLines, ChartYAxis } from './ChartAxes'
 import { EvolutionTimes } from './EvolutionTimes'
@@ -93,32 +94,31 @@ export function EvolutionChart({ points }: { points: MarketEvolutionPoint[] }) {
         const drawable = svg.createDrawable(
           container.querySelectorAll<SVGPathElement>('.evolution-invested-line, .evolution-market-line'),
         )
+        // A linha se desenha desacelerando; os pontos surgem atrás dela.
         animate(drawable, {
           draw: ['0 0', '0 1'],
-          duration: 1200,
-          ease: 'inOutQuad',
+          duration: MOTION.draw,
+          ease: EASE.draw,
         })
 
         animate(
           container.querySelectorAll('.evolution-invested-line, .evolution-market-line'),
           {
             opacity: [0, 1],
-            duration: 140,
-            ease: 'linear',
+            duration: MOTION.quick,
+            ease: EASE.enter,
           },
         )
       }
 
-      animate(
-        container.querySelectorAll('.evolution-invested-dot, .evolution-market-dot'),
-        {
-          scale: [0, 1],
-          opacity: [0, 1],
-          duration: 420,
-          delay: stagger(70, { start: 700 }),
-          ease: 'outQuad',
-        },
-      )
+      const dots = container.querySelectorAll('.evolution-invested-dot, .evolution-market-dot')
+      animate(dots, {
+        scale: [0, 1],
+        opacity: [0, 1],
+        duration: MOTION.standard,
+        delay: stagger(cascadeStep(dots.length, 70), { start: hasLine ? MOTION.slow : 0 }),
+        ease: 'outBack(1.2)',
+      })
     })
 
     return () => {

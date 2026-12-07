@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { SortDirection, SortState } from '../../lib/sorting'
 import { Icon } from './Icon'
 
@@ -10,7 +11,7 @@ export function SortHeader<K extends string>({
   numeric = false,
   className = '',
 }: {
-  label: string
+  label: ReactNode
   sortKey: K
   sort: SortState<K>
   onSort: (key: K, firstDirection: SortDirection) => void

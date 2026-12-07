@@ -3,26 +3,24 @@ import { AllocationDonut } from '../components/charts/AllocationDonut'
 import { DividendsChart } from '../components/charts/DividendsChart'
 import {
   ALL_CLASSES,
+  CHART_TYPE_OPTIONS,
+  DataTable,
   DonutFilter,
   EmptyState,
-  Icon,
-  Pagination,
   Panel,
   PeriodFilter,
-  SortHeader,
+  SegmentedControl,
 } from '../components/ui'
+import type { DataTableColumn } from '../components/ui'
 import { donutByAsset } from '../lib/donut'
 import { formatAssetName, formatDate, formatMoney, formatMonthYear, formatQuantity } from '../lib/format'
 import { DIVIDEND_KIND_LABELS, dividendBreakdown } from '../lib/market'
-import { usePagination } from '../lib/pagination'
+import type { DividendAssetRow, DividendPayment } from '../lib/market'
 import { periodStart } from '../lib/portfolio'
 import type { PeriodKey } from '../lib/portfolio'
-import { sortRows, useSort } from '../lib/sorting'
 import type { ExchangeRates, MarketDividend, Transaction } from '../types'
 
 const PAGE_SIZE = 15
-
-type PaymentSortKey = 'payment' | 'record' | 'asset' | 'kind' | 'quantity' | 'perShare' | 'total'
 
 const perShareFormatter = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
@@ -31,7 +29,92 @@ const perShareFormatter = new Intl.NumberFormat('pt-BR', {
   maximumFractionDigits: 8,
 })
 
-type DividendSortKey = 'asset' | 'kind' | 'payments' | 'gross' | 'withheld' | 'total'
+const ASSET_COLUMNS: DataTableColumn<DividendAssetRow>[] = [
+  {
+    id: 'asset',
+    header: 'Ativo',
+    cell: (row) => formatAssetName(row.symbol),
+    sortValue: (row) => formatAssetName(row.symbol),
+    className: 'cell-name',
+  },
+  {
+    id: 'kind',
+    header: 'Tipo',
+    cell: (row) => DIVIDEND_KIND_LABELS[row.kind],
+    sortValue: (row) => DIVIDEND_KIND_LABELS[row.kind],
+    className: 'cell-muted',
+  },
+  { id: 'payments', header: 'Pagamentos', numeric: true, cell: (row) => row.payments, sortValue: (row) => row.payments },
+  { id: 'gross', header: 'Bruto', numeric: true, cell: (row) => formatMoney(row.gross), sortValue: (row) => row.gross },
+  {
+    id: 'withheld',
+    header: 'IR retido',
+    numeric: true,
+    cell: (row) => (row.withheld > 0 ? formatMoney(row.withheld) : '—'),
+    sortValue: (row) => row.withheld,
+  },
+  {
+    id: 'total',
+    header: 'Total líquido',
+    numeric: true,
+    cell: (row) => formatMoney(row.net),
+    sortValue: (row) => row.net,
+    className: 'cell-buy',
+  },
+]
+
+const PAYMENT_COLUMNS: DataTableColumn<DividendPayment>[] = [
+  {
+    id: 'payment',
+    header: 'Pagamento',
+    cell: (row) => formatDate(`${row.paymentDate}T12:00:00`),
+    sortValue: (row) => row.paymentDate,
+    className: 'num',
+  },
+  {
+    id: 'record',
+    header: 'Data-com',
+    cell: (row) => formatDate(`${row.recordDate}T12:00:00`),
+    sortValue: (row) => row.recordDate,
+    className: 'num cell-muted',
+  },
+  {
+    id: 'asset',
+    header: 'Ativo',
+    cell: (row) => formatAssetName(row.symbol),
+    sortValue: (row) => formatAssetName(row.symbol),
+    className: 'cell-name',
+  },
+  {
+    id: 'kind',
+    header: 'Tipo',
+    cell: (row) => DIVIDEND_KIND_LABELS[row.kind],
+    sortValue: (row) => DIVIDEND_KIND_LABELS[row.kind],
+    className: 'cell-muted',
+  },
+  {
+    id: 'quantity',
+    header: 'Quantidade',
+    numeric: true,
+    cell: (row) => formatQuantity(row.quantity),
+    sortValue: (row) => row.quantity,
+  },
+  {
+    id: 'perShare',
+    header: 'Por cota',
+    numeric: true,
+    cell: (row) => perShareFormatter.format(row.perShare),
+    sortValue: (row) => row.perShare,
+  },
+  {
+    id: 'total',
+    header: 'Total',
+    numeric: true,
+    cell: (row) => formatMoney(row.gross),
+    sortValue: (row) => row.gross,
+    className: 'cell-buy',
+  },
+]
 
 export function Dividends({
   dividends,
@@ -68,7 +151,6 @@ export function Dividends({
     [dividends, transactions, rates, spotRate, period, now],
   )
   const { points, monthlyPoints, groups, assets, payments, total, withheld, net } = breakdown
-  const rangeKey = period
 
   const [donutClass, setDonutClass] = useState(ALL_CLASSES)
   // Só as classes que pagaram no período; se a escolhida sumir, volta para todas.
@@ -88,52 +170,8 @@ export function Dividends({
     [groups, payments, activeDonutClass],
   )
 
-  const { sort, toggle } = useSort<DividendSortKey>({ key: 'total', direction: 'desc' })
-  const assetRows = sortRows(assets, sort, (row, key) => {
-    switch (key) {
-      case 'asset':
-        return formatAssetName(row.symbol)
-      case 'kind':
-        return DIVIDEND_KIND_LABELS[row.kind]
-      case 'payments':
-        return row.payments
-      case 'gross':
-        return row.gross
-      case 'withheld':
-        return row.withheld
-      case 'total':
-        return row.net
-    }
-  })
-  const assetPages = usePagination(assetRows.length, PAGE_SIZE, `${rangeKey}|${sort.key}|${sort.direction}`)
-
-  const paymentSort = useSort<PaymentSortKey>({ key: 'total', direction: 'desc' })
-  const paymentRows = sortRows(payments, paymentSort.sort, (row, key) => {
-    switch (key) {
-      case 'payment':
-        return row.paymentDate
-      case 'record':
-        return row.recordDate
-      case 'asset':
-        return formatAssetName(row.symbol)
-      case 'kind':
-        return DIVIDEND_KIND_LABELS[row.kind]
-      case 'quantity':
-        return row.quantity
-      case 'perShare':
-        return row.perShare
-      case 'total':
-        return row.gross
-    }
-  })
-  const paymentPages = usePagination(
-    paymentRows.length,
-    PAGE_SIZE,
-    `${rangeKey}|${paymentSort.sort.key}|${paymentSort.sort.direction}`,
-  )
-
   return (
-    <>
+    <div className="page-stack">
       {unavailable.length > 0 && (
         <p className="dividend-warning" role="alert" data-field="dividend-unavailable">
           Não foi possível buscar os proventos de {unavailable.map(formatAssetName).join(', ')}. Os
@@ -190,32 +228,14 @@ export function Dividends({
       <div className="dividends-grid">
         <Panel title="Dividendos acumulados">
           <div className="chart-toolbar">
-            <div className="segmented" role="group" aria-label="Formato do gráfico de dividendos">
-              <button
-                type="button"
-                className="segment"
-                data-active={chartType === 'line' || undefined}
-                aria-pressed={chartType === 'line'}
-                data-field="dividend-chart-type"
-                data-chart="line"
-                onClick={() => setChartType('line')}
-              >
-                <Icon name="line" />
-                Linha
-              </button>
-              <button
-                type="button"
-                className="segment"
-                data-active={chartType === 'bar' || undefined}
-                aria-pressed={chartType === 'bar'}
-                data-field="dividend-chart-type"
-                data-chart="bar"
-                onClick={() => setChartType('bar')}
-              >
-                <Icon name="bar" />
-                Barras
-              </button>
-            </div>
+            <SegmentedControl
+              value={chartType}
+              options={CHART_TYPE_OPTIONS}
+              onChange={setChartType}
+              label="Formato do gráfico de dividendos"
+              dataField="dividend-chart-type"
+              valueAttribute="chart"
+            />
           </div>
           {points.length > 0 ? (
             <div data-field="dividend-chart">
@@ -256,43 +276,24 @@ export function Dividends({
       <Panel
         title="Proventos por ativo"
       >
-        {assetRows.length > 0 ? (
+        {assets.length > 0 ? (
           <div data-field="dividend-assets">
-            <div className="table-scroll">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <SortHeader label="Ativo" sortKey="asset" sort={sort} onSort={toggle} />
-                  <SortHeader label="Tipo" sortKey="kind" sort={sort} onSort={toggle} />
-                  <SortHeader label="Pagamentos" sortKey="payments" sort={sort} onSort={toggle} numeric />
-                  <SortHeader label="Bruto" sortKey="gross" sort={sort} onSort={toggle} numeric />
-                  <SortHeader label="IR retido" sortKey="withheld" sort={sort} onSort={toggle} numeric />
-                  <SortHeader label="Total líquido" sortKey="total" sort={sort} onSort={toggle} numeric />
-                </tr>
-              </thead>
-              <tbody>
-                {assetRows.slice(assetPages.start, assetPages.end).map((row) => (
-                  <tr key={row.key}>
-                    <td className="cell-name">{formatAssetName(row.symbol)}</td>
-                    <td className="cell-muted">{DIVIDEND_KIND_LABELS[row.kind]}</td>
-                    <td className="cell-num num">{row.payments}</td>
-                    <td className="cell-num num">{formatMoney(row.gross)}</td>
-                    <td className="cell-num num">{row.withheld > 0 ? formatMoney(row.withheld) : '—'}</td>
-                    <td className="cell-num num cell-buy">{formatMoney(row.net)}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
+            <DataTable
+              rows={assets}
+              columns={ASSET_COLUMNS}
+              rowKey={(row) => row.key}
+              initialSort={{ key: 'total', direction: 'desc' }}
+              pageSize={PAGE_SIZE}
+              resetKey={period}
+              footer={
                 <tr>
                   <td colSpan={3}>Total do período</td>
                   <td className="cell-num num">{formatMoney(total)}</td>
                   <td className="cell-num num">{withheld > 0 ? formatMoney(withheld) : '—'}</td>
                   <td className="cell-num num">{formatMoney(net)}</td>
                 </tr>
-              </tfoot>
-            </table>
-            </div>
-            <Pagination pagination={assetPages} itemLabel="linhas" />
+              }
+            />
           </div>
         ) : (
           <EmptyState
@@ -305,37 +306,17 @@ export function Dividends({
       <Panel
         title="Extrato de proventos"
       >
-        {paymentRows.length > 0 ? (
+        {payments.length > 0 ? (
           <div data-field="dividend-payments">
-            <div className="table-scroll">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <SortHeader label="Pagamento" sortKey="payment" sort={paymentSort.sort} onSort={paymentSort.toggle} />
-                  <SortHeader label="Data-com" sortKey="record" sort={paymentSort.sort} onSort={paymentSort.toggle} />
-                  <SortHeader label="Ativo" sortKey="asset" sort={paymentSort.sort} onSort={paymentSort.toggle} />
-                  <SortHeader label="Tipo" sortKey="kind" sort={paymentSort.sort} onSort={paymentSort.toggle} />
-                  <SortHeader label="Quantidade" sortKey="quantity" sort={paymentSort.sort} onSort={paymentSort.toggle} numeric />
-                  <SortHeader label="Por cota" sortKey="perShare" sort={paymentSort.sort} onSort={paymentSort.toggle} numeric />
-                  <SortHeader label="Total" sortKey="total" sort={paymentSort.sort} onSort={paymentSort.toggle} numeric />
-                </tr>
-              </thead>
-              <tbody>
-                {paymentRows.slice(paymentPages.start, paymentPages.end).map((row) => (
-                  <tr key={row.key}>
-                    <td className="num">{formatDate(`${row.paymentDate}T12:00:00`)}</td>
-                    <td className="num cell-muted">{formatDate(`${row.recordDate}T12:00:00`)}</td>
-                    <td className="cell-name">{formatAssetName(row.symbol)}</td>
-                    <td className="cell-muted">{DIVIDEND_KIND_LABELS[row.kind]}</td>
-                    <td className="cell-num num">{formatQuantity(row.quantity)}</td>
-                    <td className="cell-num num">{perShareFormatter.format(row.perShare)}</td>
-                    <td className="cell-num num cell-buy">{formatMoney(row.gross)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            </div>
-            <Pagination pagination={paymentPages} itemLabel="pagamentos" />
+            <DataTable
+              rows={payments}
+              columns={PAYMENT_COLUMNS}
+              rowKey={(row) => row.key}
+              initialSort={{ key: 'total', direction: 'desc' }}
+              pageSize={PAGE_SIZE}
+              itemLabel="pagamentos"
+              resetKey={period}
+            />
           </div>
         ) : (
           <EmptyState
@@ -344,6 +325,6 @@ export function Dividends({
           />
         )}
       </Panel>
-    </>
+    </div>
   )
 }

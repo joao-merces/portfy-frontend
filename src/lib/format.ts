@@ -44,6 +44,11 @@ export function formatMoney(value: number): string {
   return moneyFormatter.format(value)
 }
 
+/** Valor com sinal explícito: +R$ 10,00, −R$ 5,00 (sinal de menos tipográfico). */
+export function formatSignedMoney(value: number): string {
+  return `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatMoney(Math.abs(value))}`
+}
+
 export function formatUsdMoney(value: number): string {
   return usdMoneyFormatter.format(value)
 }

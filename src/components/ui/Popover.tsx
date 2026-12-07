@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { animate, createScope } from 'animejs'
+import { EASE, MOTION } from '../../lib/motion'
 
 interface PopoverProps {
   label: ReactNode
@@ -73,8 +74,8 @@ export function Popover({
       animate(panel.current!, {
         opacity: [0, 1],
         translateY: [-6, 0],
-        duration: 180,
-        ease: 'outQuad',
+        duration: MOTION.standard - 40,
+        ease: EASE.enter,
       })
     })
 

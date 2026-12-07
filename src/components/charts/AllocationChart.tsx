@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { animate, createScope } from 'animejs'
+import { EASE, MOTION, cascadeStep } from '../../lib/motion'
 import { formatMoney, formatPercent } from '../../lib/format'
 import type { AssetGroup } from '../../lib/portfolio'
 
@@ -24,12 +25,13 @@ export function AllocationChart({ groups }: { groups: AssetGroup[] }) {
     const fills = root.current.querySelectorAll<HTMLElement>('.allocation-fill')
 
     scope.current = createScope({ root }).add(() => {
+      const step = cascadeStep(fills.length, 80)
       fills.forEach((fill, index) => {
         animate(fill, {
           width: ['0%', `${rows[index].percent}%`],
-          duration: 850,
-          delay: 180 + index * 80,
-          ease: 'outQuart',
+          duration: MOTION.slow * 2,
+          delay: MOTION.quick + index * step,
+          ease: EASE.emphasis,
         })
       })
     })

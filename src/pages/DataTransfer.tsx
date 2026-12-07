@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { ChangeEvent } from 'react'
-import { Button, Field, Icon, Panel, Popover, SelectField } from '../components/ui'
+import { Button, DataTable, Field, Icon, Panel, Popover, SelectField } from '../components/ui'
+import type { DataTableColumn } from '../components/ui'
 import { api } from '../lib/api'
 import { formatMoney, formatQuantity, formatUsdMoney } from '../lib/format'
 import { DIVIDEND_KIND_LABELS, dividendBreakdown } from '../lib/market'
@@ -327,52 +328,13 @@ export function DataTransfer({
                 {Math.min(rows.length, 20)} de {rows.length} exibidas
               </span>
             </div>
-            <div className="table-scroll transfer-preview" data-field="import-preview">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Linha</th>
-                    <th>Data</th>
-                    <th>Ativo</th>
-                    <th className="cell-num">Qtd.</th>
-                    <th className="cell-num">Valor</th>
-                    <th>Situação</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.slice(0, 20).map((row) => (
-                    <tr key={row.line}>
-                      <td className="num">{row.line}</td>
-                      <td className="num">{formatShortDate(row.date)}</td>
-                      <td>
-                        <span className="transfer-asset">
-                          <span className="cell-name">{row.assetName || '—'}</span>
-                          <span className="transfer-asset-class">{assetTypeLabel(row.assetType)}</span>
-                        </span>
-                      </td>
-                      <td className="cell-num">{row.quantity === null ? '—' : formatQuantity(row.quantity)}</td>
-                      <td className="cell-num">
-                        {row.price === null
-                          ? '—'
-                          : row.currency === 'USD'
-                            ? formatUsdMoney(row.price)
-                            : formatMoney(row.price)}
-                      </td>
-                      <td>
-                        {row.valid ? (
-                          <span className="transfer-status transfer-status--ok">
-                            <Icon name="check" size={14} />
-                            Pronto
-                          </span>
-                        ) : (
-                          <span className="transfer-status transfer-status--error">{row.errors.join(' ')}</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              rows={rows.slice(0, 20)}
+              columns={IMPORT_COLUMNS}
+              rowKey={(row) => row.line}
+              scrollClassName="transfer-preview"
+              dataField="import-preview"
+            />
 
             <div className="transfer-footer">
               <span className="transfer-count num">
@@ -571,41 +533,13 @@ export function DataTransfer({
           </p>
         ) : (
           <>
-            <div className="table-scroll transfer-preview" data-field="export-preview">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Data</th>
-                    <th>Ativo</th>
-                    <th>Tipo</th>
-                    <th className="cell-num">Qtd.</th>
-                    <th className="cell-num">Valor</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {exportRows.slice(0, 20).map((row, index) => (
-                    <tr key={`${row.data}-${row.nome}-${index}`}>
-                      <td className="num">{formatShortDate(row.data)}</td>
-                      <td>
-                        <span className="transfer-asset">
-                          <span className="cell-name">{row.nome}</span>
-                          <span className="transfer-asset-class">{row.classe}</span>
-                        </span>
-                      </td>
-                      <td>
-                        <span className={`transfer-kind transfer-kind--${row.tipo === 'venda' ? 'sell' : 'buy'}`}>
-                          {row.tipo === 'venda' ? 'Venda' : 'Compra'}
-                        </span>
-                      </td>
-                      <td className="cell-num">{formatQuantity(row.quantidade)}</td>
-                      <td className="cell-num">
-                        {row.moeda === 'USD' ? formatUsdMoney(row.valor) : formatMoney(row.valor)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              rows={exportRows.slice(0, 20).map((row, index) => ({ row, index }))}
+              columns={EXPORT_COLUMNS}
+              rowKey={({ row, index }) => `${row.data}-${row.nome}-${index}`}
+              scrollClassName="transfer-preview"
+              dataField="export-preview"
+            />
             {exportRows.length > 20 && (
               <p className="transfer-more">
                 Mostrando as primeiras 20. O arquivo inclui todas as {exportRows.length}.
@@ -617,6 +551,73 @@ export function DataTransfer({
     </div>
   )
 }
+
+/** Ativo com a classe abaixo, nas prévias de importação e exportação. */
+function TransferAsset({ name, assetClass }: { name: string; assetClass: string }) {
+  return (
+    <span className="transfer-asset">
+      <span className="cell-name">{name}</span>
+      <span className="transfer-asset-class">{assetClass}</span>
+    </span>
+  )
+}
+
+const IMPORT_COLUMNS: DataTableColumn<ParsedImportRow>[] = [
+  { id: 'line', header: 'Linha', cell: (row) => row.line, className: 'num' },
+  { id: 'date', header: 'Data', cell: (row) => formatShortDate(row.date), className: 'num' },
+  {
+    id: 'asset',
+    header: 'Ativo',
+    cell: (row) => <TransferAsset name={row.assetName || '—'} assetClass={assetTypeLabel(row.assetType)} />,
+  },
+  {
+    id: 'quantity',
+    header: 'Qtd.',
+    numeric: true,
+    cell: (row) => (row.quantity === null ? '—' : formatQuantity(row.quantity)),
+  },
+  {
+    id: 'price',
+    header: 'Valor',
+    numeric: true,
+    cell: (row) =>
+      row.price === null ? '—' : row.currency === 'USD' ? formatUsdMoney(row.price) : formatMoney(row.price),
+  },
+  {
+    id: 'status',
+    header: 'Situação',
+    cell: (row) =>
+      row.valid ? (
+        <span className="transfer-status transfer-status--ok">
+          <Icon name="check" size={14} />
+          Pronto
+        </span>
+      ) : (
+        <span className="transfer-status transfer-status--error">{row.errors.join(' ')}</span>
+      ),
+  },
+]
+
+const EXPORT_COLUMNS: DataTableColumn<{ row: ExportRow; index: number }>[] = [
+  { id: 'date', header: 'Data', cell: ({ row }) => formatShortDate(row.data), className: 'num' },
+  { id: 'asset', header: 'Ativo', cell: ({ row }) => <TransferAsset name={row.nome} assetClass={row.classe} /> },
+  {
+    id: 'kind',
+    header: 'Tipo',
+    cell: ({ row }) => (
+      <span className={`transfer-kind transfer-kind--${row.tipo === 'venda' ? 'sell' : 'buy'}`}>
+        {row.tipo === 'venda' ? 'Venda' : 'Compra'}
+      </span>
+    ),
+  },
+  { id: 'quantity', header: 'Qtd.', numeric: true, cell: ({ row }) => formatQuantity(row.quantidade) },
+  {
+    id: 'value',
+    header: 'Valor',
+    numeric: true,
+    cell: ({ row }) => (row.moeda === 'USD' ? formatUsdMoney(row.valor) : formatMoney(row.valor)),
+  },
+]
 
 function countActiveFilters(filters: ExportFilters): number {
   return (Object.keys(EMPTY_EXPORT_FILTERS) as (keyof ExportFilters)[]).filter(
