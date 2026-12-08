@@ -15,6 +15,13 @@ export interface ParsedImportRow {
   currencyDeclared: boolean
   transactionType: 'BUY' | 'SELL'
   assetType: string
+  /** Só para renda fixa. Lidos sempre; validados quando a classe é renda fixa. */
+  indexer: string
+  indexerRate: number | null
+  /** AAAA-MM-DD; vazio quer dizer sem vencimento. */
+  maturityDate: string
+  /** Erros que não dependem da classe (data, nome, quantidade, valor). */
+  baseErrors: string[]
   errors: string[]
   valid: boolean
 }
@@ -35,6 +42,12 @@ export interface ExportRow {
   moeda: 'BRL' | 'USD'
   tipo: 'compra' | 'venda'
   classe: string
+  /** Renda fixa: CDI ou IPCA. Vazio nas outras classes. */
+  indexador: string
+  /** Renda fixa: % do CDI, ou spread ao ano sobre o IPCA. */
+  taxa: number | ''
+  /** Renda fixa: AAAA-MM-DD, ou vazio quando não tem vencimento. */
+  vencimento: string
 }
 
 /** Um pagamento de provento, como sai na aba Recebíveis. */
@@ -195,6 +208,9 @@ const HEADER_ALIASES = {
   type: ['tipo', 'operacao', 'type', 'transaction_type'],
   assetType: ['classe', 'tipo_ativo', 'classe_ativo', 'asset_type'],
   currency: ['moeda', 'currency'],
+  indexer: ['indexador', 'indexer'],
+  indexerRate: ['taxa', 'indexer_rate', 'taxa_indexador'],
+  maturityDate: ['vencimento', 'maturity_date', 'data_vencimento'],
 } as const
 
 const ASSET_TYPE_ALIASES: Readonly<Record<string, string>> = {
@@ -302,6 +318,27 @@ function parseCurrency(value: string, assetType: string, hasDollarValue: boolean
   return isUsdAsset(assetType) ? 'USD' : 'BRL'
 }
 
+function parseRate(value: string): number | null {
+  return parseDecimal(value.replace('%', ''))
+}
+
+/** Revalida a linha para a classe dada; a classe pode mudar depois da leitura. */
+export function withAssetType(row: ParsedImportRow, assetType: string): ParsedImportRow {
+  const errors = [...row.baseErrors]
+  if (assetType === 'FIXED_INCOME') {
+    if (!row.indexer) errors.push('Indexador ausente (CDI ou IPCA).')
+    else if (row.indexer !== 'CDI' && row.indexer !== 'IPCA') errors.push('Indexador inválido.')
+    if (row.indexerRate === null) errors.push('Taxa ausente.')
+    else if (row.indexer === 'CDI' && (row.indexerRate <= 0 || row.indexerRate > 1000)) {
+      errors.push('Taxa do CDI deve estar entre 0 e 1000%.')
+    }
+    if (row.maturityDate && row.date && row.maturityDate <= row.date) {
+      errors.push('Vencimento deve ser depois da data.')
+    }
+  }
+  return { ...row, assetType, errors, valid: errors.length === 0 }
+}
+
 export async function parseImportFile(file: File, maxDate: string): Promise<ImportParseResult> {
   const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
   if (!['csv', 'xlsx', 'xls'].includes(extension)) {
@@ -353,6 +390,10 @@ export async function parseImportFile(file: File, maxDate: string): Promise<Impo
     const currencyDeclared = currencyHeaderPresent && currencyValue.length > 0
     const currency = parseCurrency(currencyValue, assetType, dollarValue.length > 0)
     const transactionType = parseTransactionType(findValue(item, HEADER_ALIASES.type))
+    const indexer = findValue(item, HEADER_ALIASES.indexer).toUpperCase()
+    const indexerRate = parseRate(findValue(item, HEADER_ALIASES.indexerRate))
+    const maturityValue = findValue(item, HEADER_ALIASES.maturityDate)
+    const maturityDate = maturityValue ? parseDate(maturityValue, XLSX) : ''
     const errors: string[] = []
 
     if (!date) errors.push('Data inválida.')
@@ -360,8 +401,9 @@ export async function parseImportFile(file: File, maxDate: string): Promise<Impo
     if (!assetName) errors.push('Nome ausente.')
     if (quantity === null || quantity <= 0) errors.push('Quantidade inválida.')
     if (price === null || price <= 0) errors.push('Valor inválido.')
+    if (maturityValue && !maturityDate) errors.push('Vencimento inválido.')
 
-    return {
+    const row: ParsedImportRow = {
       line: index + 2,
       date,
       assetName,
@@ -371,9 +413,14 @@ export async function parseImportFile(file: File, maxDate: string): Promise<Impo
       currencyDeclared,
       transactionType,
       assetType,
+      indexer,
+      indexerRate,
+      maturityDate,
+      baseErrors: errors,
       errors,
-      valid: errors.length === 0,
+      valid: false,
     }
+    return withAssetType(row, assetType)
   })
 
   return {
@@ -389,7 +436,7 @@ export function toCreateTransactionInput(
   row: ParsedImportRow,
   walletId: string,
 ): CreateTransactionInput {
-  return {
+  const input: CreateTransactionInput = {
     wallet_id: walletId,
     asset_name: row.assetName,
     asset_type: row.assetType,
@@ -397,6 +444,16 @@ export function toCreateTransactionInput(
     quantity: row.quantity ?? 0,
     price: row.price ?? 0,
     transaction_date: new Date(`${row.date}T00:00:00`).toISOString(),
+  }
+  if (row.assetType !== 'FIXED_INCOME') return input
+
+  return {
+    ...input,
+    indexer: row.indexer,
+    indexer_rate: row.indexerRate ?? undefined,
+    ...(row.maturityDate
+      ? { maturity_date: new Date(`${row.maturityDate}T00:00:00`).toISOString() }
+      : { no_maturity: true }),
   }
 }
 
@@ -422,7 +479,18 @@ function rowsToCsv<T extends object>(rows: readonly T[], header: readonly (keyof
   return `\uFEFF${[header.map(escapeCsv).join(';'), ...lines].join('\r\n')}`
 }
 
-const MOVEMENT_COLUMNS = ['data', 'nome', 'quantidade', 'valor', 'moeda', 'tipo', 'classe'] as const
+const MOVEMENT_COLUMNS = [
+  'data',
+  'nome',
+  'quantidade',
+  'valor',
+  'moeda',
+  'tipo',
+  'classe',
+  'indexador',
+  'taxa',
+  'vencimento',
+] as const
 
 const RECEIVABLE_COLUMNS = [
   'data_pagamento',
@@ -451,6 +519,9 @@ const TEMPLATE_ROWS: readonly ExportRow[] = [
     moeda: 'BRL',
     tipo: 'compra',
     classe: 'Ação',
+    indexador: '',
+    taxa: '',
+    vencimento: '',
   },
   {
     data: '2026-01-16',
@@ -460,6 +531,21 @@ const TEMPLATE_ROWS: readonly ExportRow[] = [
     moeda: 'USD',
     tipo: 'compra',
     classe: 'Stocks',
+    indexador: '',
+    taxa: '',
+    vencimento: '',
+  },
+  {
+    data: '2026-01-20',
+    nome: 'CDB BANCO X',
+    quantidade: 1,
+    valor: 1000,
+    moeda: 'BRL',
+    tipo: 'compra',
+    classe: 'Renda fixa',
+    indexador: 'CDI',
+    taxa: 110,
+    vencimento: '2028-01-20',
   },
 ]
 
@@ -478,7 +564,7 @@ export async function downloadTransactions(
   }
 
   const XLSX = await import('xlsx')
-  const worksheet = XLSX.utils.json_to_sheet(rows)
+  const worksheet = XLSX.utils.json_to_sheet(rows, { header: [...MOVEMENT_COLUMNS] })
   const workbook = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Movimentacoes')
   XLSX.writeFile(workbook, `${filename}.xlsx`)

@@ -13,6 +13,7 @@ import {
   filterReceivableRows,
   parseImportFile,
   toCreateTransactionInput,
+  withAssetType,
 } from '../lib/spreadsheet'
 import type {
   ExportFilters,
@@ -68,6 +69,9 @@ export function DataTransfer({
         moeda: isUsdAsset(transaction.asset_type) ? 'USD' : 'BRL',
         tipo: transaction.transaction_type === 'SELL' ? 'venda' : 'compra',
         classe: assetTypeLabel(transaction.asset_type),
+        indexador: transaction.indexer ?? '',
+        taxa: transaction.indexer_rate ?? '',
+        vencimento: transaction.no_maturity ? '' : (transaction.maturity_date ?? '').slice(0, 10),
       })),
     [transactions],
   )
@@ -137,8 +141,7 @@ export function DataTransfer({
     if (!value) return
     setRows((current) =>
       current.map((row) => ({
-        ...row,
-        assetType: value,
+        ...withAssetType(row, value),
         currency: row.currencyDeclared ? row.currency : isUsdAsset(value) ? 'USD' : 'BRL',
       })),
     )
@@ -218,6 +221,14 @@ export function DataTransfer({
                 <code>tipo</code>
                 <code>classe</code>
                 <code>moeda</code>
+              </dd>
+            </div>
+            <div className="transfer-schema-row">
+              <dt>Renda fixa</dt>
+              <dd>
+                <code>indexador</code>
+                <code>taxa</code>
+                <code>vencimento</code>
               </dd>
             </div>
             <div className="transfer-schema-row">
