@@ -14,11 +14,12 @@ import {
   type FixedIncomeReturn,
   type IndexerSeries,
 } from '../lib/fixedIncome'
-import { positionValue, quoteForAsset } from '../lib/market'
+import { dividendBreakdown, positionValue, quoteForAsset, quoteUnitBrl } from '../lib/market'
+import { marketSymbolForAsset } from '../lib/assetCatalog'
 import { useSort } from '../lib/sorting'
 import { groupPositions, toBrlPositions, usdBrlRateFor } from '../lib/portfolio'
 import { isFixedIncome, isUsdAsset } from '../types'
-import type { ExchangeRates, MarketQuote, Position, Transaction } from '../types'
+import type { ExchangeRates, MarketDividend, MarketQuote, Position, Transaction } from '../types'
 
 export function Assets({
   positions,
@@ -27,6 +28,7 @@ export function Assets({
   quotes,
   spotRate,
   indexerSeries,
+  dividends,
   now,
 }: {
   positions: Position[]
@@ -35,6 +37,7 @@ export function Assets({
   quotes: Record<string, MarketQuote>
   spotRate: number | undefined
   indexerSeries: IndexerSeries
+  dividends: MarketDividend[]
   now: Date
 }) {
   const brlPositions = useMemo(
@@ -73,7 +76,27 @@ export function Assets({
     [brlPositions, fixedStartByKey, indexerSeries, now],
   )
 
+  // Proventos líquidos recebidos por ativo, desde a primeira compra.
+  const dividendsBySymbol = useMemo(() => {
+    const { assets } = dividendBreakdown(dividends, transactions, rates, spotRate, { start: '', end: '' }, now)
+    const map = new Map<string, number>()
+    for (const row of assets) {
+      map.set(row.symbol, (map.get(row.symbol) ?? 0) + row.net)
+    }
+    return map
+  }, [dividends, transactions, rates, spotRate, now])
+
   const { sort, toggle } = useSort<string>({ key: 'total', direction: 'desc' })
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
+
+  function toggleGroup(type: string) {
+    setCollapsed((current) => {
+      const next = new Set(current)
+      if (next.has(type)) next.delete(type)
+      else next.add(type)
+      return next
+    })
+  }
 
   if (groups.length === 0) {
     return (
@@ -87,12 +110,14 @@ export function Assets({
   return (
     <>
       <p className="chart-caption">
-        Totais em reais. Ativos americanos mostram dólar e conversão na data da compra. Renda fixa mostra acumulada e anualizada pelo índice oficial até hoje ou vencimento. Outros ativos usam cotação atual e não incluem dividendos.
+        Totais em reais. Ativos americanos mostram dólar e conversão na data da compra. Renda fixa mostra acumulada e anualizada pelo índice oficial até hoje ou vencimento. Nos demais ativos, a rentabilidade soma a variação de preço aos proventos recebidos.
       </p>
       {groups.map((group) => {
         const groupReady = group.positions.every((position) =>
           positionRateReady(position, transactions, rates),
         )
+        const expanded = !collapsed.has(group.type)
+        const tableId = `asset-group-${group.type}`
 
         return (
         <section className="asset-group" key={group.type}>
@@ -101,39 +126,58 @@ export function Assets({
               <Icon name="assets" />
               {group.label}
             </h2>
-            <p className="group-meta num">
-              {group.positions.length} {group.positions.length === 1 ? 'ativo' : 'ativos'},{' '}
-              {groupReady ? formatMoney(group.total) : 'Cotação pendente'}
-            </p>
+            <button
+              type="button"
+              className="group-toggle group-head-meta"
+              aria-expanded={expanded}
+              aria-controls={tableId}
+              onClick={() => toggleGroup(group.type)}
+            >
+              <span className="group-meta num">
+                {group.positions.length} {group.positions.length === 1 ? 'ativo' : 'ativos'},{' '}
+                {groupReady ? formatMoney(group.total) : 'Cotação pendente'}
+              </span>
+              <Icon name={expanded ? 'chevron' : 'chevronRight'} />
+            </button>
           </div>
-          <DataTable
-            rows={group.positions.map((position): AssetRow => {
-              const key = positionKey(position.wallet_id, position.asset_name)
-              const brlPosition = brlByKey.get(key) ?? position
-              const fixed = isFixedIncome(position.asset_type)
-              return {
-                position,
-                brlPosition,
-                usd: isUsdAsset(position.asset_type),
-                fixed,
-                ready: positionRateReady(position, transactions, rates),
-                current: fixed
-                  ? null
-                  : positionValue(brlPosition, quoteForAsset(position.asset_name, quotes), spotRate),
-                fixedResult: fixed ? fixedReturnByKey.get(key) ?? null : null,
+          <div
+            id={tableId}
+            className={expanded ? 'asset-collapse is-open' : 'asset-collapse'}
+            inert={!expanded}
+          >
+            <div className="asset-collapse-inner">
+              <DataTable
+              rows={group.positions.map((position): AssetRow => {
+                const key = positionKey(position.wallet_id, position.asset_name)
+                const brlPosition = brlByKey.get(key) ?? position
+                const fixed = isFixedIncome(position.asset_type)
+                const quote = fixed ? undefined : quoteForAsset(position.asset_name, quotes)
+                return {
+                  position,
+                  brlPosition,
+                  usd: isUsdAsset(position.asset_type),
+                  fixed,
+                  ready: positionRateReady(position, transactions, rates),
+                  current: fixed ? null : positionValue(brlPosition, quote, spotRate),
+                  priceBrl: quote ? quoteUnitBrl(quote, spotRate) : null,
+                  priceUsd: quote && quote.currency === 'USD' ? quote.price : null,
+                  fixedResult: fixed ? fixedReturnByKey.get(key) ?? null : null,
+                  dividends: dividendsBySymbol.get(marketSymbolForAsset(position.asset_name)) ?? 0,
+                }
+              })}
+              columns={ASSET_COLUMNS}
+              rowKey={(row) => positionKey(row.position.wallet_id, row.position.asset_name)}
+              sort={sort}
+              onSort={toggle}
+              footer={
+                <tr>
+                  <td colSpan={6}>Total da classe</td>
+                  <td className="cell-num num">{groupReady ? formatMoney(group.total) : 'Cotação pendente'}</td>
+                </tr>
               }
-            })}
-            columns={ASSET_COLUMNS}
-            rowKey={(row) => positionKey(row.position.wallet_id, row.position.asset_name)}
-            sort={sort}
-            onSort={toggle}
-            footer={
-              <tr>
-                <td colSpan={5}>Total da classe</td>
-                <td className="cell-num num">{groupReady ? formatMoney(group.total) : 'Cotação pendente'}</td>
-              </tr>
-            }
-          />
+            />
+            </div>
+          </div>
         </section>
         )
       }      )}
@@ -150,7 +194,12 @@ interface AssetRow {
   /** Há cotação do dólar para todas as compras (ativos em dólar). */
   ready: boolean
   current: ReturnType<typeof positionValue>
+  /** Preço atual por cota, em reais e, quando em dólar, também em dólar. */
+  priceBrl: number | null
+  priceUsd: number | null
   fixedResult: FixedIncomeReturn | null
+  /** Proventos líquidos recebidos desde a compra. */
+  dividends: number
 }
 
 /**
@@ -162,6 +211,12 @@ function money(row: AssetRow, value: number, brlValue: number) {
 }
 
 const moneyClass = (row: AssetRow) => (row.usd ? 'cell-money' : undefined)
+
+/** Rentabilidade: variação de preço mais proventos líquidos, sobre o custo. */
+function totalReturn(row: AssetRow): number | null {
+  if (!row.current || row.current.invested <= 0) return null
+  return ((row.current.gain + row.dividends) / row.current.invested) * 100
+}
 
 // Ordenação em reais, para comparar ativos em dólar e em real.
 const ASSET_COLUMNS: DataTableColumn<AssetRow>[] = [
@@ -176,13 +231,6 @@ const ASSET_COLUMNS: DataTableColumn<AssetRow>[] = [
     ),
     sortValue: (row) => formatAssetName(row.position.asset_name),
     className: 'cell-name',
-  },
-  {
-    id: 'wallet',
-    header: 'Carteira',
-    cell: (row) => row.position.wallet_name,
-    sortValue: (row) => row.position.wallet_name,
-    className: 'cell-muted',
   },
   {
     id: 'quantity',
@@ -200,16 +248,33 @@ const ASSET_COLUMNS: DataTableColumn<AssetRow>[] = [
     className: moneyClass,
   },
   {
-    id: 'total',
-    header: 'Total',
+    id: 'price',
+    header: 'Preço atual',
     numeric: true,
-    cell: (row) => money(row, row.position.total_balance, row.brlPosition.total_balance),
-    sortValue: (row) => (row.ready ? row.brlPosition.total_balance : null),
+    cell: (row) => {
+      if (row.priceUsd !== null) return <PriceStack usd={row.priceUsd} brl={row.priceBrl} />
+      return row.priceBrl === null ? '—' : formatMoney(row.priceBrl)
+    },
+    sortValue: (row) => row.priceBrl,
     className: moneyClass,
   },
   {
+    id: 'variation',
+    header: 'Variação',
+    numeric: true,
+    cell: (row) => {
+      if (row.fixed || !row.current) return '—'
+      return (
+        <span className={row.current.gain >= 0 ? 'cell-buy' : 'cell-sell'}>
+          {formatSignedPercent(row.current.percent)}
+        </span>
+      )
+    },
+    sortValue: (row) => (row.fixed ? null : row.current?.percent),
+  },
+  {
     id: 'return',
-    header: 'Rentab.',
+    header: 'Rentabilidade',
     numeric: true,
     cell: (row) => {
       if (row.fixed) {
@@ -223,15 +288,23 @@ const ASSET_COLUMNS: DataTableColumn<AssetRow>[] = [
           </span>
         )
       }
-      return row.current ? (
-        <span className={row.current.gain >= 0 ? 'cell-buy' : 'cell-sell'}>
-          {formatSignedPercent(row.current.percent)}
+      const percent = totalReturn(row)
+      if (percent === null) return '—'
+      return (
+        <span className={percent >= 0 ? 'cell-buy' : 'cell-sell'}>
+          {formatSignedPercent(percent)}
         </span>
-      ) : (
-        '—'
       )
     },
-    sortValue: (row) => (row.fixed ? row.fixedResult?.accumulated : row.current?.percent),
+    sortValue: (row) => (row.fixed ? row.fixedResult?.accumulated : totalReturn(row)),
+  },
+  {
+    id: 'total',
+    header: 'Saldo total',
+    numeric: true,
+    cell: (row) => money(row, row.position.total_balance, row.brlPosition.total_balance),
+    sortValue: (row) => (row.ready ? row.brlPosition.total_balance : null),
+    className: moneyClass,
   },
 ]
 

@@ -51,10 +51,21 @@ import type {
 export function OverviewSkeleton() {
   return (
     <div className="overview-skeleton" aria-hidden="true">
-      <div className="skeleton-panel skeleton-summary">
-        <span className="skeleton-line skeleton-line--label" />
-        <span className="skeleton-line skeleton-line--value" />
-        <span className="skeleton-line skeleton-line--text" />
+      <div className="overview-metrics">
+        <div className="skeleton-panel skeleton-summary overview-metric--hero">
+          <span className="skeleton-line skeleton-line--label" />
+          <span className="skeleton-line skeleton-line--value" />
+          <span className="skeleton-line skeleton-line--text" />
+        </div>
+        {Array.from({ length: 4 }).map((_, index) => (
+          <div
+            className={`skeleton-panel skeleton-stat${index >= 2 ? ' overview-metric--wide' : ''}`}
+            key={index}
+          >
+            <span className="skeleton-line skeleton-line--label" />
+            <span className="skeleton-line skeleton-line--value" />
+          </div>
+        ))}
       </div>
       <div className="overview-grid">
         <div className="skeleton-panel skeleton-chart">
@@ -187,25 +198,32 @@ export function Overview({
 
   return (
     <>
-      <Panel className="overview-summary-panel">
-        <div className="performance-summary" aria-live="polite">
-          <div className="performance-headline">
-            <p className="summary-label">Patrimônio atual</p>
-            <p className="metric-value num">{formatMoney(change.value)}</p>
-            <p className="metric-caption">
-              Valor de mercado das posições abertas
-              {valuation.missing.length > 0 ? ' (ativos sem cotação entram pelo custo)' : ''}.
-            </p>
-          </div>
+      <section className="overview-summary" aria-live="polite">
+        <a className="performance-link" href={tabHref('performance')}>
+          Comparar com CDI, Ibovespa e outros índices →
+        </a>
+        <div className="overview-metrics">
+          <Panel className="overview-metric overview-metric--hero overview-summary-panel">
+            <div className="performance-headline">
+              <p className="summary-label">Patrimônio atual</p>
+              <p className="metric-value num">{formatMoney(change.value)}</p>
+              <p className="metric-caption">
+                Valor de mercado das posições abertas
+                {valuation.missing.length > 0 ? ' (ativos sem cotação entram pelo custo)' : ''}.
+              </p>
+            </div>
+          </Panel>
 
-          <dl className="performance-figures">
+          <Panel className="overview-metric">
             <PerformanceFigure
               term="Valor investido"
               hint="Quanto custaram as posições que você tem hoje, pelo preço médio (método da Receita). Uma venda tira custo na proporção das cotas vendidas."
             >
               <span className="num">{formatMoney(change.invested)}</span>
             </PerformanceFigure>
+          </Panel>
 
+          <Panel className="overview-metric">
             <PerformanceFigure
               term="Variação"
               tone={change.amount}
@@ -222,7 +240,9 @@ export function Overview({
               <span className="num">{formatSignedMoney(change.amount)}</span>
               <small className="performance-percent num">{formatSignedPercent(change.percent)}</small>
             </PerformanceFigure>
+          </Panel>
 
+          <Panel className="overview-metric overview-metric--wide">
             <PerformanceFigure
               term="Rentabilidade"
               tone={return12m}
@@ -251,7 +271,9 @@ export function Overview({
                 </span>
               </span>
             </PerformanceFigure>
+          </Panel>
 
+          <Panel className="overview-metric overview-metric--wide">
             <PerformanceFigure
               term="Lucro total"
               tone={totalProfit}
@@ -282,12 +304,9 @@ export function Overview({
                 </span>
               </span>
             </PerformanceFigure>
-          </dl>
-          <a className="performance-link" href={tabHref('performance')}>
-            Comparar com CDI, Ibovespa e outros índices →
-          </a>
+          </Panel>
         </div>
-      </Panel>
+      </section>
 
       <div className="overview-grid">
         <Panel
@@ -412,11 +431,11 @@ function PerformanceFigure({
         : ' performance-figure--loss'
   return (
     <div className={`performance-figure${toneClass}`}>
-      <dt>
+      <div className="performance-term">
         {term}
         <InfoTip label={`Como ${term.toLocaleLowerCase('pt-BR')} é calculado`}>{hint}</InfoTip>
-      </dt>
-      <dd>{children}</dd>
+      </div>
+      <div className="performance-value">{children}</div>
     </div>
   )
 }

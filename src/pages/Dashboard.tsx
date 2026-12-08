@@ -587,6 +587,7 @@ export function Dashboard({ tab }: { tab: Tab }) {
               quotes={quotes}
               spotRate={spotRate}
               indexerSeries={visibleIndexerSeries}
+              dividends={dividends}
               now={now}
             />
           ) : tab === 'movements' ? (

@@ -42,7 +42,7 @@ export function Performance({
   benchmarkIndexers: IndexerSeries
   benchmarksLoading: boolean
 }) {
-  const [period, setPeriod] = useState<PeriodKey>('12m')
+  const [period, setPeriod] = useState<PeriodKey>('all')
   const [visible, setVisible] = useState<ReadonlySet<BenchmarkKey>>(
     () => new Set(BENCHMARKS.filter((item) => item.visible).map((item) => item.key)),
   )
@@ -209,9 +209,6 @@ export function Performance({
         )}
       </Panel>
 
-      <Panel className="page-section" title="Comparativo no período">
-        <DataTable rows={comparisonRows} columns={COMPARISON_COLUMNS} rowKey={(row) => row.key} />
-      </Panel>
 
       <Panel className="page-section" title="Rentabilidade mês a mês" note="Rentabilidade da carteira em cada mês, com proventos, e o acumulado do ano.">
         <DataTable
@@ -220,6 +217,9 @@ export function Performance({
           rowKey={(row) => row.year}
           className="monthly-returns"
         />
+      </Panel>
+      <Panel className="page-section" title="Comparativo no período">
+        <DataTable rows={comparisonRows} columns={COMPARISON_COLUMNS} rowKey={(row) => row.key} />
       </Panel>
     </>
   )

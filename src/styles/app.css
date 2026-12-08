@@ -460,7 +460,7 @@ html[data-ui='cards'] .content--overview .segment[data-active] {
 }
 
 html[data-ui='cards'] .content--overview .stats--market {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-4);
   margin-top: var(--space-6);
   padding-top: 0;
@@ -909,6 +909,35 @@ html[data-ui='cards'] .content--overview .empty {
   font-size: var(--step--1);
 }
 
+.group-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.group-head-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.asset-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--motion-standard) var(--ease-standard);
+}
+
+.asset-collapse.is-open {
+  grid-template-rows: 1fr;
+}
+
+.asset-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
 .data-table {
   width: 100%;
   border-collapse: collapse;
@@ -1023,6 +1052,10 @@ html[data-ui='cards'] .content--overview .empty {
 
 .table-scroll .data-table {
   min-width: 38rem;
+}
+
+.movements-panel {
+  margin-bottom: var(--space-7);
 }
 
 .movement-group + .movement-group {
@@ -3025,11 +3058,21 @@ html[data-ui='cards'] .content--overview .page-section {
   grid-template-columns: 1fr;
 }
 
-.performance-figures {
+/* Visão geral: resumo distribuído em cartões. */
+.overview-summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
-  gap: var(--space-5);
-  margin: 0;
+  gap: var(--space-4);
+}
+
+.overview-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.overview-metric--hero,
+.overview-metric--wide {
+  grid-column: span 2;
 }
 
 .performance-figure {
@@ -3048,7 +3091,7 @@ html[data-ui='cards'] .content--overview .page-section {
   border-left-color: var(--loss);
 }
 
-.performance-figure dt {
+.performance-term {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -3056,22 +3099,21 @@ html[data-ui='cards'] .content--overview .page-section {
   font-size: var(--step--1);
 }
 
-.performance-figure dd {
+.performance-value {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.15rem var(--space-2);
-  margin: 0;
   font-size: var(--step-2);
   letter-spacing: -0.03em;
   line-height: 1.1;
 }
 
-.performance-figure--gain dd > .num:first-child {
+.performance-figure--gain .performance-value > .num:first-child {
   color: var(--gain);
 }
 
-.performance-figure--loss dd > .num:first-child {
+.performance-figure--loss .performance-value > .num:first-child {
   color: var(--loss);
 }
 
@@ -3283,13 +3325,26 @@ html[data-ui='cards'] .content--overview .page-section {
   font-weight: 600;
 }
 
+@media (max-width: 1100px) {
+  .overview-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 900px) {
   .performance-summary {
     grid-template-columns: 1fr;
   }
+}
 
-  .performance-figures {
+@media (max-width: 620px) {
+  .overview-metrics {
     grid-template-columns: 1fr;
+  }
+
+  .overview-metric--hero,
+  .overview-metric--wide {
+    grid-column: auto;
   }
 }
 
@@ -3442,6 +3497,15 @@ html[data-ui='cards'] .overview-summary-panel {
   background:
     radial-gradient(120% 160% at 100% 0%, color-mix(in srgb, var(--gain) 12%, transparent), transparent 55%),
     var(--paper-raised);
+}
+
+html[data-ui='cards'] .content--overview .overview-metric--hero {
+  padding: var(--space-6);
+}
+
+html[data-ui='cards'] .content--overview .overview-metric .performance-figure {
+  padding-left: 0;
+  border-left: 0;
 }
 
 html[data-ui='cards'] .data-table th {

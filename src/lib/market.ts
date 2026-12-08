@@ -33,7 +33,7 @@ export function quoteForAsset(
   return quotes[marketSymbolForAsset(assetName)]
 }
 
-function quoteUnitBrl(quote: MarketQuote, spotRate: number | undefined): number | null {
+export function quoteUnitBrl(quote: MarketQuote, spotRate: number | undefined): number | null {
   if (quote.currency === 'USD') {
     if (spotRate === undefined || !Number.isFinite(spotRate)) return null
     return quote.price * spotRate

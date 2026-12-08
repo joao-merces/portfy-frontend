@@ -18,7 +18,13 @@ const compactMoneyFormatter = new Intl.NumberFormat('pt-BR', {
 })
 
 const quantityFormatter = new Intl.NumberFormat('pt-BR', {
+  minimumFractionDigits: 2,
   maximumFractionDigits: 6,
+})
+
+const percentFormatter = new Intl.NumberFormat('pt-BR', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
 })
 
 const dateFormatter = new Intl.DateTimeFormat('pt-BR', {
@@ -105,7 +111,7 @@ export function formatMonthYear(value: string | Date): string {
 }
 
 export function formatPercent(value: number): string {
-  return `${quantityFormatter.format(value)}%`
+  return `${percentFormatter.format(value)}%`
 }
 
 export function formatSignedPercent(value: number | null): string {

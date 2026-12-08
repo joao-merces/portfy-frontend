@@ -11,6 +11,7 @@ import {
   ChartSpline,
   Check,
   ChevronDown,
+  ChevronRight,
   CircleDollarSign,
   CircleHelp,
   Clock3,
@@ -37,6 +38,7 @@ export type IconName =
   | 'wallet'
   | 'plus'
   | 'chevron'
+  | 'chevronRight'
   | 'check'
   | 'close'
   | 'buy'
@@ -66,6 +68,7 @@ const ICONS: Readonly<Record<IconName, LucideIcon>> = {
   wallet: Wallet,
   plus: Plus,
   chevron: ChevronDown,
+  chevronRight: ChevronRight,
   check: Check,
   close: X,
   buy: ArrowDownToLine,

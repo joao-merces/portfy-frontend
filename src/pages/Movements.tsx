@@ -56,6 +56,7 @@ export function Movements({
     <>
       <Panel
         title="Compras e vendas por mês"
+        className="movements-panel"
       >
         <div className="chart-legend" aria-hidden="true">
           <span>

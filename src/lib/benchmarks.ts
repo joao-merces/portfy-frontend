@@ -16,12 +16,12 @@ export interface Benchmark {
 }
 
 export const BENCHMARKS: readonly Benchmark[] = [
-  { key: 'CDI', label: 'CDI', description: 'Juros dos depósitos interbancários (Banco Central).', color: 'var(--chart-3)', visible: true },
-  { key: 'IPCA', label: 'IPCA', description: 'Inflação oficial do Brasil (IBGE).', color: 'var(--chart-4)', visible: true },
+  { key: 'CDI', label: 'CDI', description: 'Juros dos depósitos interbancários (Banco Central).', color: 'var(--chart-3)', visible: false },
+  { key: 'IPCA', label: 'IPCA', description: 'Inflação oficial do Brasil (IBGE).', color: 'var(--chart-4)', visible: false },
   { key: 'IBOV', label: 'Ibovespa', description: 'Principais ações da B3.', color: 'var(--chart-5)', visible: true },
-  { key: 'IFIX', label: 'IFIX', description: 'Fundos imobiliários da B3.', color: 'var(--chart-6)', visible: true },
+  { key: 'IFIX', label: 'IFIX', description: 'Fundos imobiliários da B3.', color: 'var(--chart-6)', visible: false },
   { key: 'IDIV', label: 'IDIV', description: 'Ações que mais pagam dividendos na B3.', color: 'var(--chart-7)', visible: false },
-  { key: 'IVVB11', label: 'IVVB11', description: 'ETF da B3 que replica o S&P 500, em reais.', color: 'var(--chart-8)', visible: true },
+  { key: 'IVVB11', label: 'IVVB11', description: 'ETF da B3 que replica o S&P 500, em reais.', color: 'var(--chart-8)', visible: false },
   { key: 'IVV', label: 'IVV', description: 'ETF americano do S&P 500, convertido para reais pelo dólar de cada mês.', color: 'var(--chart-2)', visible: false },
 ]
 

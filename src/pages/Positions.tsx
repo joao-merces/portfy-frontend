@@ -141,7 +141,7 @@ export function Positions({
           <Panel
             key={type}
             title={assetTypeLabel(type)}
-            note={`${formatMoney(subtotal)} · ${share.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% da carteira · ${items.length} ${items.length === 1 ? 'ativo' : 'ativos'}`}
+            note={`${formatMoney(subtotal)} · ${share.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% da carteira · ${items.length} ${items.length === 1 ? 'ativo' : 'ativos'}`}
             className="page-section"
           >
             <PositionGrid charts={chartsFor(type, items)} />
