@@ -8,6 +8,30 @@ import {
   formatQuantity,
   formatSignedPercent,
 } from '../lib/format'
+
+const integerQuantityFormatter = new Intl.NumberFormat('pt-BR', {
+  maximumFractionDigits: 0,
+})
+
+const twoDecimalQuantityFormatter = new Intl.NumberFormat('pt-BR', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+function isStockOrFii(type: string): boolean {
+  return (
+    type === 'BRAZILIAN_STOCK' ||
+    type === 'BRAZILIAN_FII' ||
+    type === 'AMERICAN_STOCK' ||
+    type === 'AMERICAN_FII'
+  )
+}
+
+function formatAssetQuantity(row: AssetRow): string {
+  if (row.fixed) return '—'
+  if (isStockOrFii(row.position.asset_type)) return integerQuantityFormatter.format(row.position.quantity)
+  return twoDecimalQuantityFormatter.format(row.position.quantity)
+}
 import {
   fixedIncomeReturn,
   fixedIncomeStartDate,
@@ -236,8 +260,8 @@ const ASSET_COLUMNS: DataTableColumn<AssetRow>[] = [
     id: 'quantity',
     header: 'Quantidade',
     numeric: true,
-    cell: (row) => formatQuantity(row.position.quantity),
-    sortValue: (row) => row.position.quantity,
+    cell: (row) => formatAssetQuantity(row),
+    sortValue: (row) => (row.fixed ? null : row.position.quantity),
   },
   {
     id: 'avgPrice',

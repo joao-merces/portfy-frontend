@@ -136,9 +136,8 @@ export function Overview({
     now,
   })
   const { variation: change, returns, valuation, dividendsReceived } = performance
-  // Lucro total, como o do Investidor10: ganho de capital (valorização das
-  // posições abertas + lucro das vendas) mais os proventos recebidos.
-  const capitalGain = Math.round((change.amount + valuation.realized) * 100) / 100
+  // Ganho de capital = variação da carteira (card Variação). Proventos não ficam negativos.
+  const capitalGain = change.amount
   const totalProfit = Math.round((capitalGain + dividendsReceived) * 100) / 100
   const totalProfitPercent = change.invested > 0 ? (totalProfit / change.invested) * 100 : null
   // A evolução usa todo o histórico, para o custo de cada mês incluir o que
@@ -279,14 +278,14 @@ export function Overview({
               tone={totalProfit}
               hint={
                 <>
-                  Seu resultado acumulado na carteira: ganho de capital somado aos proventos recebidos.
+                  Lucro total = ganho de capital + proventos recebidos.
                   <br />
-                  Ganho de capital = variação das posições abertas (
-                  <span className="num">{formatSignedMoney(change.amount)}</span>) + lucro das vendas já
-                  feitas (<span className="num">{formatSignedMoney(valuation.realized)}</span>).
+                  Ganho de capital = variação da carteira (
+                  <span className="num">{formatSignedMoney(change.amount)}</span>), igual ao card Variação.
                   <br />
-                  Proventos: dividendos, JCP e rendimentos líquidos do IR retido, desde a primeira
-                  operação.
+                  Proventos: tudo que você já recebeu (dividendos, JCP e rendimentos líquidos do IR retido).
+                  <br />
+                  Ganho de capital pode ser negativo; proventos, não.
                   <br />O percentual é o lucro total sobre o valor investido.
                 </>
               }
