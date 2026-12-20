@@ -5,7 +5,6 @@ import {
   assetLogoUrl,
   formatAssetName,
   formatMoney,
-  formatQuantity,
   formatSignedPercent,
 } from '../lib/format'
 
