@@ -11,6 +11,7 @@ const NAV_ITEMS: readonly { tab: Tab; label: string; icon: IconName }[] = [
   { tab: 'performance', label: 'Rentabilidade', icon: 'performance' },
   { tab: 'dividends', label: 'Recebíveis', icon: 'dividends' },
   { tab: 'assets', label: 'Ativos', icon: 'assets' },
+  { tab: 'ranking', label: 'Ranking', icon: 'performance' },
   { tab: 'movements', label: 'Movimentações', icon: 'movements' },
   { tab: 'transfer', label: 'Importar e exportar', icon: 'transfer' },
 ]

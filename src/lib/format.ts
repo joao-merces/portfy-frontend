@@ -18,8 +18,8 @@ const compactMoneyFormatter = new Intl.NumberFormat('pt-BR', {
 })
 
 const quantityFormatter = new Intl.NumberFormat('pt-BR', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 6,
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 8,
 })
 
 const percentFormatter = new Intl.NumberFormat('pt-BR', {
@@ -76,6 +76,7 @@ export function formatCompactMoney(value: number): string {
 }
 
 export function formatQuantity(value: number): string {
+  if (!Number.isFinite(value)) return '—'
   return quantityFormatter.format(value)
 }
 

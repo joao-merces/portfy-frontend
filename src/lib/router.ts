@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-export type Tab = 'overview' | 'positions' | 'performance' | 'dividends' | 'assets' | 'movements' | 'transfer'
+export type Tab = 'overview' | 'positions' | 'performance' | 'dividends' | 'assets' | 'ranking' | 'movements' | 'transfer'
 export type SettingsSection = 'account' | 'personalization'
 export type Route =
   | { name: 'landing' }
@@ -32,6 +32,7 @@ const TAB_PATHS: Readonly<Record<Tab, string>> = {
   performance: 'dashboard/performance',
   dividends: 'dashboard/income',
   assets: 'dashboard/assets',
+  ranking: 'dashboard/ranking',
   movements: 'dashboard/transactions',
   transfer: 'dashboard/import',
 }
@@ -48,6 +49,7 @@ const LEGACY_PATHS: Readonly<Record<string, Route>> = {
   'dashboard/recebiveis': { name: 'dashboard', tab: 'dividends' },
   'dashboard/dividendos': { name: 'dashboard', tab: 'dividends' },
   'dashboard/ativos': { name: 'dashboard', tab: 'assets' },
+  'dashboard/ranking': { name: 'dashboard', tab: 'ranking' },
   'dashboard/movimentacoes': { name: 'dashboard', tab: 'movements' },
   'dashboard/importar': { name: 'dashboard', tab: 'transfer' },
   configuracoes: { name: 'settings', section: 'account' },

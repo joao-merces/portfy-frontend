@@ -131,3 +131,38 @@ npm run build
 ```
 
 Execute os dois comandos antes de abrir um pull request. Não há testes automatizados configurados.
+
+## Ranking de ações (decisões, 2026-05)
+
+Feature: aba `Ranking` (`#/dashboard/ranking`) para ranquear ativos BR por preço-teto e margem de segurança.
+
+### Escopo decidido
+- Apenas Brasil (B3) por enquanto. Sem EUA/outros.
+- Universo padrão: `Top ações BR (market cap)` via brapi (`quote/list`), não só carteira. Opções: top ações, top FIIs, buscar ativo BR, minha carteira. `Qtd.` limita top N (10–100) para evitar rate-limit.
+- Filtros pré-aplicados e editáveis na hora: método, classe, yield mínimo, crescimento `g`, retorno exigido `k`, margem mínima, só com cotação.
+
+### Métodos de preço-teto (implementados em `src/lib/valuation.ts`)
+- **Bazin**: `DPS 12m / (yield mínimo / 100)`. Uso: pagadoras estáveis (FIIs/blue chips). Conservador.
+- **Parisotto / média 5 anos**: `média(DPS anuais últimos 5 anos) / (yield mínimo / 100)`. Uso: suaviza ano fora da curva; exige histórico.
+- **Projetivo (Bazin + crescimento)**: `DPS 12m * (1+g) / (yield mínimo / 100)`. Uso: quando crescimento de proventos é previsível; sensível a `g`.
+- **Gordon (DDM)**: `DPS 12m * (1+g) / (k-g)`, válido só se `k>g`. Uso: dividendos crescentes; muito sensível a `k` e `g`.
+- **Graham**: `sqrt(22.5 * LPA * VPA)`. Uso: ações com lucro/patrimônio positivos; não faz sentido para FII.
+- `Todos`: escolhe, por ativo, o método com maior margem (entre os válidos). Comparar e preferir o mais conservador por tipo.
+
+### Cálculo de insumos
+- `DPS 12m`: soma dividendos por ação pagos nos últimos 12 meses (fonte: `/market/dividends`).
+- `Média 5a`: média simples dos anos com pagamento nos últimos 5 anos (pode ficar indisponível se histórico curto).
+- `LPA/VPA`: `/market/fundamentals` (backend, brapi B3).
+- `Margem`: `(preço-teto - preço) / preço-teto` (positivo = desconto). Exibida em % com cor.
+
+### Limitações conhecidas / pontos a revisar
+- Fundamentos apenas B3 (brapi `defaultKeyStatistics,financialData`). Sem provedor para US/outros.
+- Universo “todas as empresas BR” completo não carregado por padrão (rate-limit). Alternativa futura: paginação/lotes ou catálogo B3 local.
+- Parisotto usa anos calendário com pagamento (não exatamente 5 anos corridos cheios); DPS 12m usa janela de 365 dias.
+- Não há persistência de filtros por usuário.
+- “Diferentes formas” hoje = preço-teto R$ + margem %. Pode adicionar toggle desconto R$, upside %, múltiplos.
+- Dividendos/FIIs: Graham costuma indisponível; Bazin/Parisotto dependem de DPS.
+- Sem testes automatizados da feature; validação feita por `tsc -b`.
+
+### Arquivos-chave
+- `src/pages/Ranking.tsx` (UI + fetch universo), `src/lib/valuation.ts` (fórmulas), `src/pages/Dashboard.tsx` (wiring), `src/lib/api.ts` (`listMarketFundamentals`), `src/types.ts`.

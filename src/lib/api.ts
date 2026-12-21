@@ -6,6 +6,7 @@ import type {
   Indexer,
   LoginResponse,
   MarketDividendResponse,
+  MarketFundamentalsResponse,
   MarketHistoryResponse,
   MarketProfileResponse,
   MarketQuote,
@@ -27,6 +28,7 @@ const dividendCache = new Map<string, MarketDividendResponse>()
 const historyCache = new Map<string, MarketHistoryResponse>()
 const indexerCache = new Map<string, IndexerSeriesResponse>()
 const profileCache = new Map<string, MarketProfileResponse>()
+const fundamentalsCache = new Map<string, MarketFundamentalsResponse>()
 
 export class ApiError extends Error {
   readonly status: number
@@ -251,6 +253,20 @@ export const api = {
     const params = new URLSearchParams({ symbols: key })
     const payload = await request<MarketProfileResponse>(`/market/profiles?${params}`, { signal })
     profileCache.set(key, payload)
+    return payload
+  },
+
+  async listMarketFundamentals(symbols: string[], signal?: AbortSignal): Promise<MarketFundamentalsResponse> {
+    const unique = [...new Set(symbols.map((symbol) => symbol.trim().toLocaleUpperCase('pt-BR')).filter(Boolean))].sort()
+    const key = unique.join(',')
+    const cached = fundamentalsCache.get(key)
+    if (cached) {
+      return cached
+    }
+
+    const params = new URLSearchParams({ symbols: key })
+    const payload = await request<MarketFundamentalsResponse>(`/market/fundamentals?${params}`, { signal })
+    fundamentalsCache.set(key, payload)
     return payload
   },
 

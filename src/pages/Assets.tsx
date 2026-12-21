@@ -5,31 +5,13 @@ import {
   assetLogoUrl,
   formatAssetName,
   formatMoney,
+  formatQuantity,
   formatSignedPercent,
 } from '../lib/format'
 
-const integerQuantityFormatter = new Intl.NumberFormat('pt-BR', {
-  maximumFractionDigits: 0,
-})
-
-const twoDecimalQuantityFormatter = new Intl.NumberFormat('pt-BR', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-})
-
-function isStockOrFii(type: string): boolean {
-  return (
-    type === 'BRAZILIAN_STOCK' ||
-    type === 'BRAZILIAN_FII' ||
-    type === 'AMERICAN_STOCK' ||
-    type === 'AMERICAN_FII'
-  )
-}
-
 function formatAssetQuantity(row: AssetRow): string {
   if (row.fixed) return '—'
-  if (isStockOrFii(row.position.asset_type)) return integerQuantityFormatter.format(row.position.quantity)
-  return twoDecimalQuantityFormatter.format(row.position.quantity)
+  return formatQuantity(row.position.quantity)
 }
 import {
   fixedIncomeReturn,
@@ -141,6 +123,37 @@ export function Assets({
         )
         const expanded = !collapsed.has(group.type)
         const tableId = `asset-group-${group.type}`
+        const fixedGroup = isFixedIncome(group.type)
+        const rows = group.positions.map((position): AssetRow => {
+          const key = positionKey(position.wallet_id, position.asset_name)
+          const brlPosition = brlByKey.get(key) ?? position
+          const fixed = isFixedIncome(position.asset_type)
+          const quote = fixed ? undefined : quoteForAsset(position.asset_name, quotes)
+          const fixedResult = fixed ? fixedReturnByKey.get(key) ?? null : null
+          const fixedCurrent = fixed && fixedResult
+            ? roundMoney(position.total_balance * (1 + fixedResult.accumulated / 100))
+            : null
+          return {
+            position,
+            brlPosition,
+            usd: isUsdAsset(position.asset_type),
+            fixed,
+            ready: positionRateReady(position, transactions, rates),
+            current: fixed ? null : positionValue(brlPosition, quote, spotRate),
+            priceBrl: quote ? quoteUnitBrl(quote, spotRate) : null,
+            priceUsd: quote && quote.currency === 'USD' ? quote.price : null,
+            fixedResult,
+            fixedCurrent,
+            dividends: dividendsBySymbol.get(marketSymbolForAsset(position.asset_name)) ?? 0,
+          }
+        })
+        const columns = fixedGroup ? FIXED_ASSET_COLUMNS : ASSET_COLUMNS
+        const fixedTotalCurrent = rows.every((row) => row.fixedCurrent !== null)
+          ? rows.reduce((sum, row) => sum + (row.fixedCurrent ?? 0), 0)
+          : null
+        const groupTotalLabel = fixedGroup
+          ? (fixedTotalCurrent === null ? 'Índice pendente' : formatMoney(roundMoney(fixedTotalCurrent)))
+          : (groupReady ? formatMoney(group.total) : 'Cotação pendente')
 
         return (
         <section className="asset-group" key={group.type}>
@@ -158,7 +171,7 @@ export function Assets({
             >
               <span className="group-meta num">
                 {group.positions.length} {group.positions.length === 1 ? 'ativo' : 'ativos'},{' '}
-                {groupReady ? formatMoney(group.total) : 'Cotação pendente'}
+                {groupTotalLabel}
               </span>
               <Icon name={expanded ? 'chevron' : 'chevronRight'} />
             </button>
@@ -170,32 +183,15 @@ export function Assets({
           >
             <div className="asset-collapse-inner">
               <DataTable
-              rows={group.positions.map((position): AssetRow => {
-                const key = positionKey(position.wallet_id, position.asset_name)
-                const brlPosition = brlByKey.get(key) ?? position
-                const fixed = isFixedIncome(position.asset_type)
-                const quote = fixed ? undefined : quoteForAsset(position.asset_name, quotes)
-                return {
-                  position,
-                  brlPosition,
-                  usd: isUsdAsset(position.asset_type),
-                  fixed,
-                  ready: positionRateReady(position, transactions, rates),
-                  current: fixed ? null : positionValue(brlPosition, quote, spotRate),
-                  priceBrl: quote ? quoteUnitBrl(quote, spotRate) : null,
-                  priceUsd: quote && quote.currency === 'USD' ? quote.price : null,
-                  fixedResult: fixed ? fixedReturnByKey.get(key) ?? null : null,
-                  dividends: dividendsBySymbol.get(marketSymbolForAsset(position.asset_name)) ?? 0,
-                }
-              })}
-              columns={ASSET_COLUMNS}
+              rows={rows}
+              columns={columns}
               rowKey={(row) => positionKey(row.position.wallet_id, row.position.asset_name)}
               sort={sort}
               onSort={toggle}
               footer={
                 <tr>
-                  <td colSpan={6}>Total da classe</td>
-                  <td className="cell-num num">{groupReady ? formatMoney(group.total) : 'Cotação pendente'}</td>
+                  <td colSpan={columns.length - 1}>Total da classe</td>
+                  <td className="cell-num num">{groupTotalLabel}</td>
                 </tr>
               }
             />
@@ -221,8 +217,13 @@ interface AssetRow {
   priceBrl: number | null
   priceUsd: number | null
   fixedResult: FixedIncomeReturn | null
+  fixedCurrent: number | null
   /** Proventos líquidos recebidos desde a compra. */
   dividends: number
+}
+
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100
 }
 
 /**
@@ -328,6 +329,51 @@ const ASSET_COLUMNS: DataTableColumn<AssetRow>[] = [
     cell: (row) => money(row, row.position.total_balance, row.brlPosition.total_balance),
     sortValue: (row) => (row.ready ? row.brlPosition.total_balance : null),
     className: moneyClass,
+  },
+]
+
+const FIXED_ASSET_COLUMNS: DataTableColumn<AssetRow>[] = [
+  {
+    id: 'name',
+    header: 'Ativo',
+    cell: (row) => (
+      <span className="asset-name-cell">
+        <AssetLogo name={row.position.asset_name} />
+        <span>{formatAssetName(row.position.asset_name)}</span>
+      </span>
+    ),
+    sortValue: (row) => formatAssetName(row.position.asset_name),
+    className: 'cell-name',
+  },
+  {
+    id: 'invested',
+    header: 'Valor aplicado',
+    numeric: true,
+    cell: (row) => formatMoney(row.position.total_balance),
+    sortValue: (row) => row.position.total_balance,
+  },
+  {
+    id: 'gain',
+    header: 'Valorização',
+    numeric: true,
+    cell: (row) => {
+      if (!row.fixedResult || row.fixedCurrent === null) return 'Índice pendente'
+      const gain = row.fixedCurrent - row.position.total_balance
+      return (
+        <span className={gain >= 0 ? 'cell-buy' : 'cell-sell'}>
+          {formatMoney(gain)} ({formatSignedPercent(row.fixedResult.accumulated)})
+        </span>
+      )
+    },
+    sortValue: (row) =>
+      row.fixedCurrent === null ? null : row.fixedCurrent - row.position.total_balance,
+  },
+  {
+    id: 'current',
+    header: 'Total atual',
+    numeric: true,
+    cell: (row) => (row.fixedCurrent === null ? 'Índice pendente' : formatMoney(row.fixedCurrent)),
+    sortValue: (row) => row.fixedCurrent,
   },
 ]
 

@@ -29,6 +29,7 @@ import type {
   Wallet,
 } from '../types'
 import { Assets } from './Assets'
+import { Ranking } from './Ranking'
 import { DataTransfer } from './DataTransfer'
 import { Dividends } from './Dividends'
 import { Movements } from './Movements'
@@ -57,6 +58,10 @@ const PAGE_COPY: Record<Tab, { title: string; subtitle: string }> = {
     title: 'Ativos',
     subtitle: 'Posições abertas separadas por classe de ativo.',
   },
+  ranking: {
+    title: 'Ranking',
+    subtitle: 'Preço-teto e margem de segurança por método, com filtros editáveis.',
+  },
   movements: {
     title: 'Movimentações',
     subtitle: 'Compras e vendas registradas, da mais recente para a mais antiga.',
@@ -81,6 +86,7 @@ export function Dashboard({ tab }: { tab: Tab }) {
   const [indexerSeries, setIndexerSeries] = useState<IndexerSeries>({})
   const [profiles, setProfiles] = useState<Record<string, AssetProfile>>({})
   const [profilesLoading, setProfilesLoading] = useState(false)
+  const [fundamentals, setFundamentals] = useState<Record<string, import('../types').AssetFundamentals>>({})
   const [benchmarkHistory, setBenchmarkHistory] = useState<Record<string, MonthlyHistory>>({})
   const [benchmarkIndexers, setBenchmarkIndexers] = useState<IndexerSeries>({})
   const [benchmarksLoading, setBenchmarksLoading] = useState(false)
@@ -365,6 +371,34 @@ export function Dashboard({ tab }: { tab: Tab }) {
     }
   }, [tab, profileSymbols])
 
+  // Fundamentos (LPA/VPA) para Ranking.
+  const fundamentalSymbols = useMemo(
+    () =>
+      [
+        ...new Set(
+          positions
+            .filter((position) => position.quantity > 0 && !isFixedIncome(position.asset_type) && position.asset_type !== 'CRYPTO')
+            .map((position) => marketSymbolForAsset(position.asset_name)),
+        ),
+      ].sort(),
+    [positions],
+  )
+  useEffect(() => {
+    if (tab !== 'ranking' || fundamentalSymbols.length === 0) return
+    let active = true
+    const controller = new AbortController()
+    api
+      .listMarketFundamentals(fundamentalSymbols, controller.signal)
+      .then((data) => {
+        if (active) setFundamentals(data.fundamentals)
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [tab, fundamentalSymbols])
+
   // Índices de comparação, só quando a aba Rentabilidade abre. O histórico
   // começa um mês antes da carteira, para servir de base ao primeiro mês.
   const firstMonth = useMemo(
@@ -588,6 +622,16 @@ export function Dashboard({ tab }: { tab: Tab }) {
               spotRate={spotRate}
               indexerSeries={visibleIndexerSeries}
               dividends={dividends}
+              now={now}
+            />
+          ) : tab === 'ranking' ? (
+            <Ranking
+              positions={positions}
+              quotes={quotes}
+              fundamentals={fundamentals}
+              dividends={dividends}
+              rates={rates}
+              spotRate={spotRate}
               now={now}
             />
           ) : tab === 'movements' ? (

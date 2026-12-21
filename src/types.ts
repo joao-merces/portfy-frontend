@@ -168,6 +168,17 @@ export interface MarketProfileResponse {
   unavailable: string[]
 }
 
+export interface AssetFundamentals {
+  symbol: string
+  eps?: number
+  bookValuePerShare?: number
+}
+
+export interface MarketFundamentalsResponse {
+  fundamentals: Record<string, AssetFundamentals>
+  unavailable: string[]
+}
+
 export interface IndexerPoint {
   date: string
   value: number
